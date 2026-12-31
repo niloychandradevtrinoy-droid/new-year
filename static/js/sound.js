@@ -592,6 +592,11 @@ export class Soundscape {
         const audio = new Audio(url);
         audio.volume = 0.98;
         audio.muted = !this.enabled;
+        // Natural young-boy vocal lift (~+2.6 semitones; Liam recorded at 0.90x -> crisp ~1.04x)
+        audio.preservesPitch = false;
+        audio.mozPreservesPitch = false;
+        audio.webkitPreservesPitch = false;
+        audio.playbackRate = 1.16;
         this._currentAudio = audio;
         audio.onended = finish;
         audio.onerror = () => runSilentReadingPace(false);
