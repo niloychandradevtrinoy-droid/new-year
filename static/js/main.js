@@ -40,6 +40,8 @@ import { Soundscape } from "./sound.js";
 /*  URL PARAMS & PERSONALIZATION                                       */
 /* ------------------------------------------------------------------ */
 const params = new URLSearchParams(window.location.search);
+const isSharedLink = params.has("to") || params.has("from");
+if (isSharedLink) document.body.classList.add("shared-view");
 let recipient = (params.get("to") || "Friend").trim().slice(0, 40) || "Friend";
 let sender = (params.get("from") || "Someone Special").trim().slice(0, 40) || "Someone Special";
 
@@ -83,12 +85,13 @@ const lowPower =
   (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
 
 const renderer = new THREE.WebGLRenderer({ antialias: !lowPower, powerPreference: "high-performance" });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setSize(window.innerWidth, window.innerHeight);
 let highQuality = false;
 function applyQualityMode() {
   const ratio = highQuality
-    ? Math.min(window.devicePixelRatio, 1.25)
-    : Math.min(window.devicePixelRatio, 1.0);
+    ? Math.min(window.devicePixelRatio, 1.5)
+    : Math.min(window.devicePixelRatio, 1.2);
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = highQuality;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -114,12 +117,12 @@ const road = createRoad();
 const heightFn = makeHeightFn(road);
 
 const UP = new THREE.Vector3(0, 1, 0);
-function roadFrame(u) {
+function roadFrame(u, outPos = new THREE.Vector3(), outTan = new THREE.Vector3(), outRight = new THREE.Vector3()) {
   const uu = clamp(u, 0, 1);
-  const pos = road.curve.getPointAt(uu);
-  const tan = road.curve.getTangentAt(uu).normalize();
-  const right = new THREE.Vector3().crossVectors(tan, UP).normalize();
-  return { pos, tan, right };
+  road.curve.getPointAt(uu, outPos);
+  road.curve.getTangentAt(uu, outTan).normalize();
+  outRight.crossVectors(outTan, UP).normalize();
+  return { pos: outPos, tan: outTan, right: outRight };
 }
 
 const deerFrame = roadFrame(0.16);
@@ -176,14 +179,13 @@ const unicorn = createUnicorn(scene, uniFrame, heightFn);
 // 5. Country boat on the evening river
 const boatObj = createBoat(scene);
 const boat = boatObj.group;
-const boatLight = boatObj.light;
 const endFrame = roadFrame(0.995);
 boat.position.set(riverX(endFrame.pos.z) + 4, WATER_Y + 0.08, endFrame.pos.z - 22);
 boat.rotation.y = Math.PI * 0.45;
 
 // Effects
 const fireflies = createFireflies(scene, road, heightFn, lowPower ? 300 : 580);
-const formation = createFireflyFormation(scene, lowPower ? 1500 : 2400, recipient);
+const formation = createFireflyFormation(scene, lowPower ? 650 : 900, recipient);
 const wishFlies = createWishFlies(scene);
 const fireworks = createFireworks(scene, (p) => {
   sound.boom(p.distanceTo(camera.position));
@@ -706,17 +708,40 @@ const camLook = new THREE.Vector3();
 const desiredPos = new THREE.Vector3();
 const desiredLook = new THREE.Vector3();
 const tmpAway = new THREE.Vector3();
+const _rfPos = new THREE.Vector3();
+const _rfTan = new THREE.Vector3();
+const _rfRight = new THREE.Vector3();
+const _rfAPos = new THREE.Vector3();
+const _rfATan = new THREE.Vector3();
+const _rfARight = new THREE.Vector3();
+const _cAccentFalcon = new THREE.Color(0xff7d2a);
+const _cAccentTiger = new THREE.Color(0xffb56b);
+const _cAccentUni = new THREE.Color(0x7be0ff);
+const _cAccentWarm = new THREE.Color(0xffa44a);
 const clock = new THREE.Clock();
 
 {
   const f = roadFrame(story.u);
   cyclist.root.position.copy(f.pos);
   cyclist.root.rotation.y = Math.atan2(-f.tan.z, f.tan.x);
-  camPos.copy(f.pos).addScaledVector(f.tan, -7.5).addScaledVector(f.right, 2.2).add(new THREE.Vector3(0, 2.6, 0));
-  camLook.copy(f.pos).addScaledVector(f.tan, 6).add(new THREE.Vector3(0, 1.3, 0));
+  camPos.copy(f.pos).addScaledVector(f.tan, -7.5).addScaledVector(f.right, 2.2);
+  camPos.y += 2.6;
+  camLook.copy(f.pos).addScaledVector(f.tan, 6);
+  camLook.y += 1.3;
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 }
+
+// Pre-compile all WebGL shaders BEFORE user starts so ZERO mid-ride stalls occur!
+fireFalcon.group.visible = true;
+helicopter.group.visible = true;
+formation.visible = true;
+if (wishFlies[0]) wishFlies[0].sprite.visible = true;
+renderer.compile(scene, camera);
+fireFalcon.group.visible = false;
+helicopter.group.visible = false;
+formation.visible = false;
+if (wishFlies[0]) wishFlies[0].sprite.visible = false;
 
 loadingEl.classList.add("d-none");
 btnBegin.classList.remove("d-none");
@@ -838,8 +863,8 @@ function animate() {
   const dist = story.speed * dt;
   story.u = clamp(story.u + dist / road.length, 0, 0.995);
 
-  const f = roadFrame(story.u);
-  const fAhead = roadFrame(story.u + 0.014);
+  const f = roadFrame(story.u, _rfPos, _rfTan, _rfRight);
+  const fAhead = roadFrame(story.u + 0.014, _rfAPos, _rfATan, _rfARight);
   cyclist.root.position.copy(f.pos);
   cyclist.root.rotation.y = Math.atan2(-f.tan.z, f.tan.x);
 
@@ -855,11 +880,41 @@ function animate() {
   const p = story.stage === "finale" ? 1 : story.u;
   journeyFill.style.width = `${p * 100}%`;
 
-  const villageLit = story.u < 0.14;
-  for (let i = 0; i < village.lights.length; i++) {
-    village.lights[i].visible = villageLit;
+  // Drive ONE permanent shared accentLight by priority (zero shader recompilation!)
+  const al = lighting.accentLight;
+  if (fireworks.flashInfo.intensity > 0.04) {
+    al.position.copy(fireworks.flashInfo.pos);
+    al.color.copy(fireworks.flashInfo.color);
+    al.distance = 120;
+    al.intensity = fireworks.flashInfo.intensity * 650;
+  } else if (fireFalcon.state.active) {
+    al.position.copy(fireFalcon.group.position);
+    al.color.copy(_cAccentFalcon);
+    al.distance = 30;
+    al.intensity = 16;
+  } else if (tiger.state.lightAmt > 0.02) {
+    al.position.set(tiger.group.position.x + 1.1, tiger.group.position.y + 2.2, tiger.group.position.z + 1.0);
+    al.color.copy(_cAccentTiger);
+    al.distance = 20;
+    al.intensity = tiger.state.lightAmt * 18;
+  } else if (unicorn.state.lightAmt > 0.02) {
+    al.position.set(unicorn.group.position.x, unicorn.group.position.y + 2.2, unicorn.group.position.z);
+    al.color.copy(_cAccentUni);
+    al.distance = 24;
+    al.intensity = unicorn.state.lightAmt * 15;
+  } else if (story.u < 0.14) {
+    al.position.set(10, 2.2, 18);
+    al.color.copy(_cAccentWarm);
+    al.distance = 22;
+    al.intensity = 7;
+  } else if (story.u > 0.72) {
+    al.position.set(boat.position.x + 1.0, boat.position.y + 1.4, boat.position.z);
+    al.color.copy(_cAccentWarm);
+    al.distance = 20;
+    al.intensity = 8;
+  } else {
+    al.intensity = 0;
   }
-  boatLight.visible = story.u > 0.72;
 
   lighting.update(p, { focus: f.pos, sky, scene, renderer, water });
   const dusk = smoothstep(0.22, 0.62, p);
@@ -888,7 +943,7 @@ function animate() {
   fireflies.material.uniforms.uAmt.value = smoothstep(0.18, 0.62, dusk);
 
   if (formation.visible) {
-    formation.setMorph(story.formationMorph, t);
+    formation.setMorph(story.formationMorph, t, camera);
   }
 
   wishFlies.forEach((wf) => {
@@ -924,42 +979,53 @@ function animate() {
     music: story.stage === "finale" ? 0.1 : story.voiceBusy || sound.speaking ? 0.02 : 0.05,
   });
 
-  // Cinematic camera choreography
+  // Cinematic camera choreography (zero per-frame allocations!)
   if (!story.started) {
     desiredPos
       .copy(f.pos)
       .addScaledVector(f.tan, -5.5 + Math.sin(t * 0.25) * 1.5)
-      .addScaledVector(f.right, 3.2 * Math.cos(t * 0.2))
-      .add(new THREE.Vector3(0, 2.3, 0));
-    desiredLook.copy(f.pos).add(new THREE.Vector3(0, 1.3, 0));
+      .addScaledVector(f.right, 3.2 * Math.cos(t * 0.2));
+    desiredPos.y += 2.3;
+    desiredLook.copy(f.pos);
+    desiredLook.y += 1.3;
   } else if (story.stage === "task_deer") {
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.8).addScaledVector(f.right, -1.8).add(new THREE.Vector3(0, 2.35, 0));
-    desiredLook.copy(f.pos).lerp(deer.centerPos, 0.62).add(new THREE.Vector3(0, 1.0, 0));
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.8).addScaledVector(f.right, -1.8);
+    desiredPos.y += 2.35;
+    desiredLook.copy(f.pos).lerp(deer.centerPos, 0.62);
+    desiredLook.y += 1.0;
   } else if (story.stage === "event_falcon") {
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -7.2).addScaledVector(f.right, 1.6).add(new THREE.Vector3(0, 2.0, 0));
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -7.2).addScaledVector(f.right, 1.6);
+    desiredPos.y += 2.0;
     desiredLook.copy(f.pos).addScaledVector(f.tan, 12).lerp(fireFalcon.group.position, 0.6);
   } else if (story.stage === "task_tiger") {
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -4.6).addScaledVector(f.right, 2.4).add(new THREE.Vector3(0, 1.95, 0));
-    desiredLook.copy(tiger.group.position).add(new THREE.Vector3(0, 0.9, 0));
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -4.6).addScaledVector(f.right, 2.4);
+    desiredPos.y += 1.95;
+    desiredLook.copy(tiger.group.position);
+    desiredLook.y += 0.9;
   } else if (story.stage === "event_unicorn") {
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.2).addScaledVector(f.right, -2.0).add(new THREE.Vector3(0, 2.25, 0));
-    desiredLook.copy(unicorn.group.position).add(new THREE.Vector3(0, 1.35, 0));
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.2).addScaledVector(f.right, -2.0);
+    desiredPos.y += 2.25;
+    desiredLook.copy(unicorn.group.position);
+    desiredLook.y += 1.35;
   } else if (story.stage === "task_lamps" || story.stage === "countdown" || story.stage === "finale") {
     const rx = riverX(f.pos.z);
     desiredPos.set(f.pos.x + 6.5, ROAD_Y + 3.2, f.pos.z + 7.5);
     const lookY = story.stage === "finale" ? 18 : story.stage === "countdown" ? 11 : 2.8;
     desiredLook.set(rx - 4, lookY, f.pos.z - 36);
   } else if (story.stage === "formation") {
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -6.5).addScaledVector(f.right, 1.6).add(new THREE.Vector3(0, 2.2, 0));
-    desiredLook.copy(formation.position).add(new THREE.Vector3(0, 1.2, 0));
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -6.5).addScaledVector(f.right, 1.6);
+    desiredPos.y += 2.2;
+    desiredLook.copy(formation.position);
+    desiredLook.y += 1.2;
   } else {
     const sway = Math.sin(t * 0.4) * 0.85;
     desiredPos
       .copy(f.pos)
       .addScaledVector(f.tan, -6.2)
-      .addScaledVector(f.right, 1.7 + sway)
-      .add(new THREE.Vector3(0, 2.3, 0));
-    desiredLook.copy(f.pos).addScaledVector(f.tan, 8).add(new THREE.Vector3(0, 1.3, 0));
+      .addScaledVector(f.right, 1.7 + sway);
+    desiredPos.y += 2.3;
+    desiredLook.copy(f.pos).addScaledVector(f.tan, 8);
+    desiredLook.y += 1.3;
   }
 
   camPos.lerp(desiredPos, damp(2.6, dt));

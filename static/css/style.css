@@ -139,6 +139,7 @@ html, body {
   transition: opacity .6s;
 }
 #hud.hud-hidden { opacity: 0; }
+body.shared-view .hud-controls { display: none !important; }
 
 .journey {
   position: fixed;

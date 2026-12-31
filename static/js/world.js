@@ -358,7 +358,17 @@ export function createSky(scene) {
         float tw = 0.6 + 0.4*sin(time*2.0 + s*90.0);
         float star = step(0.9978, s) * tw * smoothstep(0.02, 0.35, h);
         col += vec3(0.9,0.95,1.0) * star * starsAmt * 1.6;
-        // milky haze + magical emerald/violet aurora ribbons at night
+        // sunlit evening clouds above the horizon
+        float ch = max(h, 0.02);
+        vec2 cuv = d.xz / (ch + 0.16) * 1.45 + vec2(time * 0.008, -time * 0.005);
+        float c1 = sin(cuv.x * 1.7 + cos(cuv.y * 1.3)) * 0.5 + 0.5;
+        float c2 = sin(cuv.x * 3.8 - cuv.y * 2.9 + 1.2) * 0.5 + 0.5;
+        float cloud = smoothstep(0.56, 0.88, c1 * 0.65 + c2 * 0.35) * smoothstep(0.03, 0.16, h) * smoothstep(0.68, 0.18, h);
+        vec3 cloudBase = mix(topColor * 0.9, horizonColor * 1.15, 0.65);
+        vec3 cloudRim = mix(horizonColor, sunColor, 0.55) * (0.45 + 0.55 * pow(sd, 3.0));
+        vec3 cloudCol = mix(cloudBase, cloudRim, 0.35 + 0.45 * c2);
+        col = mix(col, cloudCol, cloud * 0.52);
+        // milky haze + magical emerald/violet aurora ribbons at dusk/night
         float band = exp(-pow((d.x*0.6 + d.y*0.8 - 0.35)*3.0, 2.0));
         col += vec3(0.12,0.12,0.2) * band * starsAmt * 0.35 * smoothstep(0.0, 0.4, h);
         float aurWave = sin(d.x*6.0 + time*0.25) * 0.14 + sin(d.z*5.0 - time*0.18) * 0.1;
@@ -567,7 +577,25 @@ export function createForest(scene, road, heightFn, lowPower, clearings = []) {
   scene.add(group);
 
   const leafTex = leafClusterTexture(rand);
-  const barkMat = new THREE.MeshLambertMaterial({ color: 0x3f342b });
+  const barkTex = new THREE.CanvasTexture(
+    noiseCanvas(128, 128, (g, w, h) => {
+      g.fillStyle = "#564436";
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 180; i++) {
+        const x = rand() * w;
+        const lw = 1 + rand() * 3.5;
+        g.fillStyle = rand() > 0.45 ? "rgba(32,22,15,0.45)" : "rgba(122,98,74,0.35)";
+        g.fillRect(x, 0, lw, h);
+      }
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = "rgba(42,30,22,0.28)";
+        g.fillRect(rand() * w, rand() * h, 6 + rand() * 14, 1.5);
+      }
+    })
+  );
+  barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping;
+  barkTex.colorSpace = THREE.SRGBColorSpace;
+  const barkMat = new THREE.MeshLambertMaterial({ map: barkTex, color: 0x8b7664 });
   const leafMat = new THREE.MeshLambertMaterial({
     map: leafTex,
     alphaTest: 0.45,
@@ -766,7 +794,8 @@ export function createVillage(scene, road, heightFn) {
     [13, 4, 0.9],
     [-12, -4, 2.6],
   ];
-  const lights = [];
+  const lanternOrbGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  const lanternOrbMat = new THREE.MeshBasicMaterial({ color: 0xffc66e });
   huts.forEach(([x, z, ry], i) => {
     const hut = new THREE.Group();
     const w = 4.2, d = 3.4, hgt = 2.2;
@@ -789,10 +818,9 @@ export function createVillage(scene, road, heightFn) {
     hut.position.set(x, heightFn(x, z) - 0.05, z);
     hut.rotation.y = ry;
     if (i < 2) {
-      const lamp = new THREE.PointLight(0xffa04a, 6, 14, 2);
-      lamp.position.set(0.8, 1.4, d / 2 + 0.8);
-      hut.add(lamp);
-      lights.push(lamp);
+      const orb = new THREE.Mesh(lanternOrbGeo, lanternOrbMat);
+      orb.position.set(0.8, 1.5, d / 2 + 0.35);
+      hut.add(orb);
     }
     group.add(hut);
   });
@@ -842,7 +870,7 @@ export function createVillage(scene, road, heightFn) {
   group.add(sign);
 
   scene.add(group);
-  return { group, lights };
+  return { group };
 }
 
 /* ------------------------------------------------------------------ */
@@ -872,6 +900,11 @@ export function createLighting(scene) {
   key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.04;
   scene.add(key, key.target);
+
+  // Single permanent shared dynamic accent light — zero shader recompilation mid-ride!
+  const accentLight = new THREE.PointLight(0xffb56b, 0, 26, 1.8);
+  accentLight.position.set(0, 5, 0);
+  scene.add(accentLight);
 
   const moonDirBase = new THREE.Vector3(-0.45, 0.55, -0.7).normalize();
   const tmpA = new THREE.Color();
@@ -957,5 +990,5 @@ export function createLighting(scene) {
     return k;
   }
 
-  return { hemi, key, update, state };
+  return { hemi, key, accentLight, update, state };
 }

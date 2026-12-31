@@ -104,34 +104,42 @@ export function createFireflyFormation(scene, count = 2400, recipientName = "Fri
 
   function buildBannerTexture(name) {
     const cleanName = (String(name || "Friend").trim() || "Friend").slice(0, 18);
-    const W = 960;
-    const H = 420;
+    const W = 1024;
+    const H = 460;
     const c = document.createElement("canvas");
     c.width = W;
     c.height = H;
     const g = c.getContext("2d");
     g.textAlign = "center";
     g.textBaseline = "middle";
+    g.lineJoin = "round";
+    g.miterLimit = 2;
 
     const lines = [
-      { text: "HAPPY NEW YEAR", y: 105, maxFont: 90, color: "#fff3c2", glow: "#ffcf4a", family: "Georgia, serif" },
-      { text: "2027", y: 222, maxFont: 128, color: "#ffffff", glow: "#ffd466", family: "Georgia, serif" },
-      { text: cleanName, y: 338, maxFont: 86, color: "#ffe99e", glow: "#ffbe3b", family: "'Noto Sans Bengali', Georgia, serif" },
+      { text: "HAPPY NEW YEAR", y: 112, maxFont: 96, color: "#fff7d4", glow: "#ffcf4a", family: "Georgia, serif" },
+      { text: "2027", y: 242, maxFont: 142, color: "#ffffff", glow: "#ffd466", family: "Georgia, serif" },
+      { text: cleanName, y: 372, maxFont: 94, color: "#ffe699", glow: "#ffba3b", family: "'Noto Sans Bengali', Georgia, serif" },
     ];
 
     for (const line of lines) {
       let sz = line.maxFont;
       g.font = `700 ${sz}px ${line.family}`;
       const w = g.measureText(line.text).width;
-      if (w > 860) {
-        sz = Math.max(32, Math.floor((sz * 860) / w));
+      if (w > 900) {
+        sz = Math.max(34, Math.floor((sz * 900) / w));
         g.font = `700 ${sz}px ${line.family}`;
       }
+      // High-contrast dark evening halo so text reads razor-sharp against sunset/twilight sky!
+      g.shadowColor = "rgba(0, 0, 0, 0.85)";
+      g.shadowBlur = 18;
+      g.strokeStyle = "rgba(18, 8, 36, 0.94)";
+      g.lineWidth = 14;
+      g.strokeText(line.text, W / 2, line.y);
+
+      // Radiant golden firefly lettering on top
       g.shadowColor = line.glow;
-      g.shadowBlur = 24;
+      g.shadowBlur = 18;
       g.fillStyle = line.color;
-      g.fillText(line.text, W / 2, line.y);
-      g.shadowBlur = 8;
       g.fillText(line.text, W / 2, line.y);
     }
     const tex = new THREE.CanvasTexture(c);
@@ -145,12 +153,12 @@ export function createFireflyFormation(scene, count = 2400, recipientName = "Fri
     map: bannerTex,
     transparent: true,
     opacity: 0,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     fog: false,
     side: THREE.DoubleSide,
   });
-  const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(21, 9.2), bannerMat);
+  const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(21.5, 9.6), bannerMat);
   bannerMesh.position.set(0, 2.4, -0.15);
   group.add(bannerMesh);
 
@@ -200,14 +208,14 @@ export function createFireflyFormation(scene, count = 2400, recipientName = "Fri
         gl_Position = projectionMatrix * mv;
         float blink = mix(pow(max(sin(uTime*1.8 + aPhase*3.0),0.0),2.0), 0.85 + 0.15*sin(uTime*3.2+aPhase), m);
         vA = blink * uAmt;
-        gl_PointSize = 0.65 * uScale / -mv.z * (0.78 + blink*0.42);
+        gl_PointSize = 0.26 * uScale / -mv.z * (0.78 + blink*0.42);
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
       void main(){
         float d = length(gl_PointCoord-0.5);
         float a = smoothstep(0.5,0.0,d); a*=a;
-        gl_FragColor = vec4(vec3(1.0,0.93,0.52)*(a*1.3+smoothstep(0.16,0.0,d)*2.2), min(1.0, a*vA*1.35));
+        gl_FragColor = vec4(vec3(1.0,0.94,0.58)*(a+smoothstep(0.14,0.0,d)*1.8), min(1.0, a*vA*1.15));
       }`,
   });
   const pts = new THREE.Points(geo, mat);
@@ -219,14 +227,14 @@ export function createFireflyFormation(scene, count = 2400, recipientName = "Fri
   group.setScale = (scale) => {
     mat.uniforms.uScale.value = scale;
   };
-  group.setMorph = (morph, time) => {
+  group.setMorph = (morph, time, camera) => {
     const m = Math.max(0, Math.min(1, morph));
     mat.uniforms.uTime.value = time;
     mat.uniforms.uMorph.value = m;
     mat.uniforms.uAmt.value = Math.max(0, Math.min(1, m / 0.2));
-    // Smoothly illuminate the razor-sharp glowing text banner as fireflies converge
-    const bannerT = Math.max(0, Math.min(1, (m - 0.45) / 0.55));
-    bannerMat.opacity = bannerT * bannerT * (3 - 2 * bannerT) * 0.95;
+    const bannerT = Math.max(0, Math.min(1, (m - 0.35) / 0.65));
+    bannerMat.opacity = bannerT * bannerT * (3 - 2 * bannerT) * 0.98;
+    if (camera) group.quaternion.copy(camera.quaternion);
   };
 
   scene.add(group);
@@ -253,7 +261,7 @@ export function createWishFlies(scene) {
 /*  FIREWORKS                                                          */
 /* ------------------------------------------------------------------ */
 export function createFireworks(scene, onBoom) {
-  const MAX = 9000;
+  const MAX = 4500;
   const pos = new Float32Array(MAX * 3);
   const col = new Float32Array(MAX * 3);
   const alpha = new Float32Array(MAX);
@@ -284,16 +292,8 @@ export function createFireworks(scene, onBoom) {
   points.frustumCulled = false;
   scene.add(points);
 
-  // flash lights (hidden when idle so they cost 0 GPU shader work during forest ride)
-  const flashes = [];
-  for (let i = 0; i < 3; i++) {
-    const l = new THREE.PointLight(0xffffff, 0, 120, 1.6);
-    l.visible = false;
-    scene.add(l);
-    flashes.push(l);
-  }
-  let flashIdx = 0;
-  const flashInfo = { color: new THREE.Color(0xffffff), intensity: 0 };
+  // Zero extra PointLights! Share scene's single accentLight via flashInfo.
+  const flashInfo = { color: new THREE.Color(0xffffff), intensity: 0, pos: new THREE.Vector3() };
 
   const rockets = [];
   const rand = Math.random;
@@ -310,16 +310,17 @@ export function createFireworks(scene, onBoom) {
   }
 
   const PALETTE = [0xffd27a, 0xff4d6d, 0x6ee7ff, 0xb388ff, 0x7dff9a, 0xffffff, 0xff9f43, 0xff6ad5];
-  const textCache = {};
+  // Pre-warm "2027" text points at init so midnight burst has zero stutter
+  const textCache = { "2027": sampleTextPoints("2027", 700, Math.random) };
 
   function burst(p, type, color) {
     const c1 = new THREE.Color(color ?? PALETTE[Math.floor(rand() * PALETTE.length)]);
     const c2 = new THREE.Color(PALETTE[Math.floor(rand() * PALETTE.length)]);
     const v = new THREE.Vector3();
-    const n = type === "willow" ? 340 : type === "text" ? 900 : 380;
+    const n = type === "willow" ? 280 : type === "text" ? 700 : 320;
     if (type === "text") {
       const key = color || "2027";
-      if (!textCache[key]) textCache[key] = sampleTextPoints(key, 900, Math.random);
+      if (!textCache[key]) textCache[key] = sampleTextPoints(key, 700, Math.random);
       const pts = textCache[key];
       const gold = new THREE.Color(0xffd98a);
       for (let i = 0; i < pts.length; i++) {
@@ -354,12 +355,8 @@ export function createFireworks(scene, onBoom) {
         else emit(p, v, rand() < 0.75 ? c1 : c2, 2 + rand() * 0.8, 1.0, 0.955, 3.0, rand() < 0.3 ? 1 : 0);
       }
     }
-    const f = flashes[flashIdx++ % flashes.length];
-    f.position.copy(p);
-    f.color.copy(type === "heart" ? new THREE.Color(0xff3b6b) : c1);
-    f.intensity = 900;
-    f.visible = true;
-    flashInfo.color.copy(f.color);
+    flashInfo.pos.copy(p);
+    flashInfo.color.copy(type === "heart" ? tmpC.set(0xff3b6b) : c1);
     flashInfo.intensity = 1.0;
     onBoom && onBoom(p);
   }
@@ -376,23 +373,11 @@ export function createFireworks(scene, onBoom) {
   const tv = new THREE.Vector3();
   const trailC = new THREE.Color(0xffc890);
   function update(dt) {
-    // Fade flash lights & water flash reflection
-    let maxF = 0;
-    for (let i = 0; i < flashes.length; i++) {
-      const f = flashes[i];
-      if (!f.visible) continue;
-      f.intensity *= Math.pow(0.02, dt);
-      if (f.intensity <= 0.5) {
-        f.intensity = 0;
-        f.visible = false;
-      } else if (f.intensity > maxF) {
-        maxF = f.intensity;
-        flashInfo.color.copy(f.color);
-      }
+    if (flashInfo.intensity > 0) {
+      flashInfo.intensity *= Math.pow(0.025, dt);
+      if (flashInfo.intensity < 0.01) flashInfo.intensity = 0;
     }
-    flashInfo.intensity = Math.min(1, maxF / 650);
 
-    // Zero-cost early return when no fireworks are active
     if (rockets.length === 0 && aliveCount === 0) return;
 
     for (let r = rockets.length - 1; r >= 0; r--) {
@@ -443,64 +428,94 @@ export function createFireworks(scene, onBoom) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  SKY LANTERNS (fanush)                                              */
+/*  SKY LANTERNS (fanush) — pre-pooled shared materials (zero stutter) */
 /* ------------------------------------------------------------------ */
 export function createSkyLanterns(scene) {
+  const POOL = 24;
   const tex = makeGlowTexture(THREE, "rgba(255,200,120,1)", "rgba(255,120,40,0.25)");
-  const paperGeo = new THREE.CylinderGeometry(0.3, 0.22, 0.6, 14, 1, true);
-  const list = [];
-  function release(origin, n = 30, spread = 10) {
-    for (let i = 0; i < n; i++) {
-      const g = new THREE.Group();
-      const paper = new THREE.Mesh(
-        paperGeo,
-        new THREE.MeshStandardMaterial({ color: 0x331a00, emissive: 0xff8a2a, emissiveIntensity: 2.5 + Math.random() * 1.5, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+  const paperGeo = new THREE.CylinderGeometry(0.3, 0.22, 0.6, 12, 1, true);
+  const paperMat = new THREE.MeshBasicMaterial({ color: 0xffa84c, side: THREE.DoubleSide, transparent: true, opacity: 0.94 });
+  const glowMat = new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.68 });
+
+  const pool = [];
+  let cursor = 0;
+  let activeCount = 0;
+  for (let i = 0; i < POOL; i++) {
+    const g = new THREE.Group();
+    const paper = new THREE.Mesh(paperGeo, paperMat);
+    const glow = new THREE.Sprite(glowMat);
+    glow.scale.setScalar(2.2);
+    g.add(paper, glow);
+    g.visible = false;
+    scene.add(g);
+    pool.push({ g, active: false, vy: 0.9, phase: 0, delay: 0, age: 0 });
+  }
+
+  function release(origin, n = 20, spread = 12) {
+    const count = Math.min(n, POOL);
+    for (let i = 0; i < count; i++) {
+      const l = pool[cursor++ % POOL];
+      if (!l.active) activeCount++;
+      l.active = true;
+      l.g.visible = false;
+      l.g.position.set(
+        origin.x + (Math.random() - 0.5) * spread,
+        origin.y + Math.random() * 1.5,
+        origin.z + (Math.random() - 0.5) * spread
       );
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
-      glow.scale.setScalar(2.2);
-      g.add(paper, glow);
-      g.position.set(origin.x + (Math.random() - 0.5) * spread, origin.y + Math.random() * 1.5, origin.z + (Math.random() - 0.5) * spread);
-      scene.add(g);
-      list.push({ g, vy: 0.7 + Math.random() * 0.6, phase: Math.random() * 10, delay: i * 0.25 + Math.random() * 0.4, age: 0 });
+      l.vy = 0.7 + Math.random() * 0.6;
+      l.phase = Math.random() * 10;
+      l.delay = i * 0.22 + Math.random() * 0.35;
+      l.age = 0;
     }
   }
+
   function update(dt, time) {
-    for (let i = list.length - 1; i >= 0; i--) {
-      const l = list[i];
+    if (activeCount === 0) return;
+    let rem = 0;
+    for (let i = 0; i < POOL; i++) {
+      const l = pool[i];
+      if (!l.active) continue;
       l.age += dt;
       if (l.age < l.delay) {
         l.g.visible = false;
+        rem++;
         continue;
       }
       l.g.visible = true;
       l.g.position.y += l.vy * dt;
-      l.g.position.x += Math.sin(time * 0.4 + l.phase) * 0.4 * dt + 0.25 * dt;
+      l.g.position.x += Math.sin(time * 0.4 + l.phase) * 0.4 * dt + 0.22 * dt;
       l.g.position.z += Math.cos(time * 0.3 + l.phase) * 0.3 * dt;
-      l.g.children[0].material.emissiveIntensity = 2.5 + Math.sin(time * 9 + l.phase) * 0.4;
       if (l.g.position.y > 120) {
-        scene.remove(l.g);
-        list.splice(i, 1);
+        l.active = false;
+        l.g.visible = false;
+        continue;
       }
+      rem++;
     }
+    activeCount = rem;
   }
   return { release, update };
 }
 
 /* ------------------------------------------------------------------ */
-/*  RIVER LAMPS (floating prodip)                                      */
+/*  RIVER LAMPS (floating prodip) — pre-pooled (zero allocation)       */
 /* ------------------------------------------------------------------ */
 export function createRiverLamps(scene) {
+  const POOL = 3;
   const tex = makeGlowTexture(THREE, "rgba(255,220,140,1)", "rgba(255,140,40,0.3)");
   const baseGeo = new THREE.CylinderGeometry(0.16, 0.1, 0.07, 10);
   const leafGeo = new THREE.CircleGeometry(0.32, 10);
   leafGeo.rotateX(-Math.PI / 2);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 1 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c4a1a, roughness: 0.8, side: THREE.DoubleSide });
-  const flameMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffb050, emissiveIntensity: 10 });
+  const baseMat = new THREE.MeshBasicMaterial({ color: 0x7a4a2a });
+  const leafMat = new THREE.MeshBasicMaterial({ color: 0x2c4a1a, side: THREE.DoubleSide });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd066 });
   const flameGeo = new THREE.SphereGeometry(0.035, 8, 6);
   flameGeo.scale(1, 1.8, 1);
+
   const list = [];
-  function spawn(p, flow) {
+  let cursor = 0;
+  for (let i = 0; i < POOL; i++) {
     const g = new THREE.Group();
     const leaf = new THREE.Mesh(leafGeo, leafMat);
     const base = new THREE.Mesh(baseGeo, baseMat);
@@ -508,21 +523,32 @@ export function createRiverLamps(scene) {
     const flame = new THREE.Mesh(flameGeo, flameMat);
     flame.position.y = 0.14;
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
-    glow.scale.setScalar(0.9);
+    glow.scale.setScalar(0.95);
     glow.position.y = 0.16;
     g.add(leaf, base, flame, glow);
-    g.position.copy(p);
+    g.visible = false;
     scene.add(g);
-    list.push({ g, flow: flow.clone(), phase: Math.random() * 10 });
-    return g;
+    list.push({ g, active: false, flow: new THREE.Vector3(), phase: i * 2.1 });
   }
+
+  function spawn(p, flow) {
+    const l = list[cursor++ % POOL];
+    l.active = true;
+    l.g.visible = true;
+    l.g.position.copy(p);
+    l.flow.copy(flow);
+    return l.g;
+  }
+
   function update(dt, time) {
-    list.forEach((l) => {
+    for (let i = 0; i < POOL; i++) {
+      const l = list[i];
+      if (!l.active) continue;
       l.g.position.addScaledVector(l.flow, dt);
       l.g.position.y = 0.02 + Math.sin(time * 1.5 + l.phase) * 0.02;
       l.g.rotation.y += dt * 0.1;
       l.g.children[3].material.opacity = 0.7 + Math.sin(time * 11 + l.phase) * 0.15;
-    });
+    }
   }
   return { spawn, update, list };
 }
@@ -568,10 +594,26 @@ export function createTrailFX(scene) {
   dust.frustumCulled = false;
   scene.add(dust);
 
-  // floating musical notes for humming ("gun-guniye gaan")
+  // Pre-pooled floating musical notes for humming (zero runtime alloc/dispose!)
   const noteTex = [makeNoteTexture("♪"), makeNoteTexture("♫")];
-  const notes = [];
+  const NOTE_POOL = 6;
+  const notePool = [];
+  let noteCursor = 0;
   let noteTimer = 0;
+  for (let i = 0; i < NOTE_POOL; i++) {
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: noteTex[i % 2],
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      })
+    );
+    sp.visible = false;
+    sp.scale.setScalar(0.45);
+    scene.add(sp);
+    notePool.push({ sp, active: false, age: 0, phase: 0 });
+  }
 
   function update(dt, time, bikePos, speed, humming) {
     if (speed > 1.5) {
@@ -599,36 +641,31 @@ export function createTrailFX(scene) {
     }
     geo.attributes.position.needsUpdate = true;
 
-    // spawn floating musical notes when rider is humming
     if (humming) {
       noteTimer -= dt;
       if (noteTimer <= 0) {
-        noteTimer = 0.65 + Math.random() * 0.45;
-        const sp = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: noteTex[Math.floor(Math.random() * noteTex.length)],
-            transparent: true,
-            opacity: 0.9,
-            depthWrite: false,
-          })
-        );
-        sp.position.set(bikePos.x + (Math.random() - 0.5) * 0.4, bikePos.y + 1.85, bikePos.z + (Math.random() - 0.5) * 0.4);
-        sp.scale.setScalar(0.45);
-        scene.add(sp);
-        notes.push({ sp, age: 0, phase: Math.random() * 6 });
+        noteTimer = 0.7 + Math.random() * 0.45;
+        const n = notePool[noteCursor++ % NOTE_POOL];
+        n.active = true;
+        n.age = 0;
+        n.phase = Math.random() * 6;
+        n.sp.visible = true;
+        n.sp.material.opacity = 0.9;
+        n.sp.position.set(bikePos.x + (Math.random() - 0.5) * 0.4, bikePos.y + 1.85, bikePos.z + (Math.random() - 0.5) * 0.4);
+        n.sp.scale.setScalar(0.45);
       }
     }
-    for (let i = notes.length - 1; i >= 0; i--) {
-      const n = notes[i];
+    for (let i = 0; i < NOTE_POOL; i++) {
+      const n = notePool[i];
+      if (!n.active) continue;
       n.age += dt;
       n.sp.position.y += dt * 1.15;
       n.sp.position.x += Math.sin(time * 3 + n.phase) * dt * 0.45;
       n.sp.material.opacity = Math.max(0, 1 - n.age / 2.2);
       n.sp.scale.setScalar(0.42 + n.age * 0.14);
       if (n.age >= 2.2) {
-        scene.remove(n.sp);
-        n.sp.material.dispose();
-        notes.splice(i, 1);
+        n.active = false;
+        n.sp.visible = false;
       }
     }
   }
@@ -636,32 +673,46 @@ export function createTrailFX(scene) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  SHOOTING STARS across the midnight sky                             */
+/*  SHOOTING STARS — pre-pooled (zero runtime allocation / dispose!)   */
 /* ------------------------------------------------------------------ */
 export function createShootingStars(scene) {
-  const stars = [];
+  const POOL = 3;
+  const pool = [];
+  let cursor = 0;
   let timer = 2.5;
-  const mat = new THREE.LineBasicMaterial({ color: 0xfff4d2, transparent: true, opacity: 0.9 });
+
+  for (let i = 0; i < POOL; i++) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3).setUsage(THREE.DynamicDrawUsage));
+    const mat = new THREE.LineBasicMaterial({ color: 0xfff4d2, transparent: true, opacity: 0 });
+    const line = new THREE.Line(geo, mat);
+    line.frustumCulled = false;
+    line.visible = false;
+    scene.add(line);
+    pool.push({ line, pos: new THREE.Vector3(), dir: new THREE.Vector3(), active: false, age: 0, dur: 1 });
+  }
 
   function update(dt, focus, night) {
     if (night > 0.35) {
       timer -= dt;
       if (timer <= 0) {
         timer = 2.2 + Math.random() * 3.8;
-        const start = new THREE.Vector3(
+        const s = pool[cursor++ % POOL];
+        s.active = true;
+        s.age = 0;
+        s.dur = 0.85 + Math.random() * 0.4;
+        s.pos.set(
           focus.x + (Math.random() - 0.5) * 180,
           55 + Math.random() * 45,
           focus.z - 80 - Math.random() * 90
         );
-        const dir = new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 30), -18 - Math.random() * 14, (Math.random() - 0.5) * 20);
-        const geo = new THREE.BufferGeometry().setFromPoints([start.clone(), start.clone().addScaledVector(dir, -0.14)]);
-        const line = new THREE.Line(geo, mat.clone());
-        scene.add(line);
-        stars.push({ line, pos: start, dir, age: 0, dur: 0.85 + Math.random() * 0.4 });
+        s.dir.set((Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 30), -18 - Math.random() * 14, (Math.random() - 0.5) * 20);
+        s.line.visible = true;
       }
     }
-    for (let i = stars.length - 1; i >= 0; i--) {
-      const s = stars[i];
+    for (let i = 0; i < POOL; i++) {
+      const s = pool[i];
+      if (!s.active) continue;
       s.age += dt;
       s.pos.addScaledVector(s.dir, dt);
       const arr = s.line.geometry.attributes.position.array;
@@ -670,10 +721,8 @@ export function createShootingStars(scene) {
       s.line.geometry.attributes.position.needsUpdate = true;
       s.line.material.opacity = Math.max(0, 1 - s.age / s.dur);
       if (s.age >= s.dur) {
-        scene.remove(s.line);
-        s.line.geometry.dispose();
-        s.line.material.dispose();
-        stars.splice(i, 1);
+        s.active = false;
+        s.line.visible = false;
       }
     }
   }

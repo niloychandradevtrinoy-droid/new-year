@@ -158,7 +158,6 @@ export function createCyclist(scene) {
   fork.add(lens);
   const headlight = new THREE.SpotLight(0xfff0d0, 0, 38, 0.42, 0.55, 1.6);
   headlight.position.copy(lens.position);
-  headlight.visible = false;
   const hlTarget = new THREE.Object3D();
   hlTarget.position.set(6, -0.75, 0).add(lens.position);
   fork.add(headlight, hlTarget);
@@ -397,9 +396,7 @@ export function createCyclist(scene) {
       a.hand.position.copy(tmpGrip);
     }
 
-    const lightActive = state.lightOn > 0.02;
-    headlight.visible = lightActive;
-    if (lightActive) headlight.intensity = state.lightOn * 55;
+    headlight.intensity = state.lightOn * 55;
     lensMat.emissiveIntensity = state.lightOn * 6;
   }
 
@@ -637,11 +634,6 @@ export function createTiger(scene, anchorFrame, heightFn) {
   edgePos.y = heightFn(edgePos.x, edgePos.z);
   retreatPos.y = heightFn(retreatPos.x, retreatPos.z);
 
-  const tigerLight = new THREE.PointLight(0xffb56b, 14, 18, 1.8);
-  tigerLight.position.set(1.2, 2.1, 0.8);
-  tigerLight.visible = false;
-  g.add(tigerLight);
-
   const bodyPivot = new THREE.Group();
   g.add(bodyPivot);
 
@@ -789,13 +781,14 @@ export function createTiger(scene, anchorFrame, heightFn) {
   g.scale.setScalar(1.28);
   scene.add(g);
 
-  const st = { glow: 0, target: 0, retreating: false, prowl: 0, walkPhase: 0, retreatT: 0 };
+  const st = { glow: 0, target: 0, retreating: false, prowl: 0, walkPhase: 0, retreatT: 0, lightAmt: 0 };
   const tmpTarget = new THREE.Vector3();
 
   function update(dt, time, bikePos, activeStage) {
     const dist = g.position.distanceTo(bikePos);
     const active = st.target > 0.1 || activeStage === "task_tiger" || (dist < 26 && !st.retreating);
-    tigerLight.visible = (activeStage === "task_tiger" || (dist < 24 && !st.retreating));
+    const wantLight = activeStage === "task_tiger" || (dist < 24 && !st.retreating) ? 1 : 0;
+    st.lightAmt += (wantLight - st.lightAmt) * Math.min(1, dt * 4);
 
     // Glow intensity for piercing amber eyes
     const desiredGlow = st.retreating ? 0 : active ? 1 : 0.25;
@@ -906,18 +899,26 @@ export function createBoat(scene) {
 
   const lantern = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 10, 8),
-    new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffa040, emissiveIntensity: 8 })
+    new THREE.MeshBasicMaterial({ color: 0xffc66e })
   );
   lantern.position.set(1.0, 1.25, 0);
-  const lp = new THREE.PointLight(0xffa048, 8, 16, 2);
-  lp.position.copy(lantern.position);
-  lp.visible = false;
-  g.add(lantern, lp);
+  const lanternGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      color: 0xffb347,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  lanternGlow.position.copy(lantern.position);
+  lanternGlow.scale.setScalar(0.95);
+  g.add(lantern, lanternGlow);
   const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 4), wood);
   hook.position.set(1.0, 0.8, 0);
   g.add(hook);
   scene.add(g);
-  return { group: g, light: lp };
+  return { group: g };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1045,10 +1046,6 @@ export function createFireFalcon(scene) {
   tailG.add(tailTip);
   g.add(tailG);
 
-  const glow = new THREE.PointLight(0xff7722, 18, 30, 1.8);
-  glow.visible = false;
-  g.add(glow);
-
   // Trailing fire embers from both wingtips + tail
   const MAX = 220;
   const ePos = new Float32Array(MAX * 3);
@@ -1098,7 +1095,6 @@ export function createFireFalcon(scene) {
     st.t = 0;
     bankRoll = 0;
     g.visible = true;
-    glow.visible = true;
     // Dramatic low swoop directly down the open road corridor in front of cyclist & camera!
     const pts = [
       origin.clone().addScaledVector(tan, 28).addScaledVector(right, -8).add(new THREE.Vector3(0, 10.5, 0)),
@@ -1140,7 +1136,6 @@ export function createFireFalcon(scene) {
     if (st.t >= 1) {
       st.active = false;
       g.visible = false;
-      glow.visible = false;
       return;
     }
 
@@ -1185,16 +1180,16 @@ export function createFireFalcon(scene) {
     }
 
     tailG.rotation.z = Math.sin(time * 5.2) * 0.08;
-    glow.intensity = 15 + Math.sin(time * 18) * 3.5;
 
-    // Emit embers from both wingtips + tail
-    g.updateMatrixWorld(true);
-    tipMarkers[0].getWorldPosition(_tipWorld);
-    emitEmber(_tipWorld, _dirNow, 0.18);
-    tipMarkers[1].getWorldPosition(_tipWorld);
-    emitEmber(_tipWorld, _dirNow, 0.18);
-    tailTip.getWorldPosition(_tipWorld);
-    emitEmber(_tipWorld, _dirNow, 0.25);
+    // Emit embers analytically using _pNow & _dirNow (zero matrix rebuilds!)
+    const sideX = -_dirNow.z;
+    const sideZ = _dirNow.x;
+    _tipWorld.set(_pNow.x + sideX * 2.1, _pNow.y, _pNow.z + sideZ * 2.1);
+    emitEmber(_tipWorld, _dirNow, 0.22);
+    _tipWorld.set(_pNow.x - sideX * 2.1, _pNow.y, _pNow.z - sideZ * 2.1);
+    emitEmber(_tipWorld, _dirNow, 0.22);
+    _tipWorld.set(_pNow.x - _dirNow.x * 1.4, _pNow.y, _pNow.z - _dirNow.z * 1.4);
+    emitEmber(_tipWorld, _dirNow, 0.28);
   }
 
   return { group: g, trigger, update, state: st };
@@ -1343,11 +1338,6 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
     return { hipG, kneeG, front: d.front, phase: d.phase };
   });
 
-  const auraLight = new THREE.PointLight(0x7be0ff, 12, 24, 1.8);
-  auraLight.position.set(0.3, 1.9, 0);
-  auraLight.visible = false;
-  pivot.add(auraLight);
-
   // Shimmering stardust aura + hoof sparkles
   const sCount = 52;
   const sPos = new Float32Array(sCount * 3);
@@ -1380,7 +1370,7 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
   g.scale.setScalar(1.28);
   scene.add(g);
 
-  const st = { started: false, t: 0, phase: "idle" }; // idle | enter | rear | exit | done
+  const st = { started: false, t: 0, phase: "idle", lightAmt: 0 }; // idle | enter | rear | exit | done
   const _pos = new THREE.Vector3();
   const _tan = new THREE.Vector3();
 
@@ -1393,9 +1383,8 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
 
   function update(dt, time, bikePos) {
     const dist = g.position.distanceTo(bikePos);
-    const showLight = (dist < 42 || st.phase === "enter" || st.phase === "rear") && st.phase !== "done";
-    auraLight.visible = showLight;
-    if (showLight) auraLight.intensity = 12 + Math.sin(time * 3.4) * 3.5;
+    const wantLight = (dist < 42 || st.phase === "enter" || st.phase === "rear") && st.phase !== "done" ? 1 : 0;
+    st.lightAmt += (wantLight - st.lightAmt) * Math.min(1, dt * 4);
 
     if (dist > 60 && !st.started) return;
 
@@ -1453,7 +1442,7 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
       canterAmt = 1;
       if (st.t >= 1) {
         st.phase = "done";
-        auraLight.visible = false;
+        st.lightAmt = 0;
       }
     }
 
