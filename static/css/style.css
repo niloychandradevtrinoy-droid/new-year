@@ -71,14 +71,14 @@ body.free .hud-top { top: 16px; }
 .chapter-title { font-family: var(--serif); font-size: 1.7rem; line-height: 1.1; text-shadow: 0 2px 18px rgba(0,0,0,.6); transition: opacity .6s; }
 .clock-pill, .voice-pill {
   font-variant-numeric: tabular-nums; font-size: .88rem; padding: .35rem .8rem; border-radius: 999px;
-  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px);
+  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(6px);
 }
 .voice-pill {
   font-family: var(--bn); color: var(--gold); border-color: rgba(233, 194, 122, .35);
 }
 .btn-icon {
   pointer-events: auto; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: #fff;
-  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(10px);
+  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(6px);
 }
 .btn-icon:hover { background: rgba(255,255,255,.16); color: #fff; }
 
@@ -91,7 +91,7 @@ body.free .journey { top: 0; }
 
 .quests {
   position: absolute; right: 20px; top: calc(9vh + 64px); width: 260px; padding: 14px 16px;
-  background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px);
+  background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(6px);
   transition: opacity .4s, transform .4s; pointer-events: auto;
 }
 .quests.closed { opacity: 0; transform: translateX(12px); pointer-events: none; }
@@ -109,7 +109,7 @@ body.free .journey { top: 0; }
   width: min(820px, 92vw); text-align: center; pointer-events: none;
   padding: 12px 22px; border-radius: 18px;
   background: rgba(5, 8, 18, 0.62); border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   opacity: 0; transition: opacity .65s ease;
 }
 .subtitle.in { opacity: 1; }
@@ -136,7 +136,7 @@ body.free .journey { top: 0; }
 .task-card {
   position: fixed; left: 50%; top: calc(9vh + 74px); transform: translate(-50%, -16px); z-index: 14;
   width: min(460px, 92vw); padding: 14px 16px; border-radius: 16px; opacity: 0; pointer-events: none;
-  background: rgba(10, 14, 26, .7); border: 1px solid rgba(233,194,122,.35); backdrop-filter: blur(14px);
+  background: rgba(10, 14, 26, .7); border: 1px solid rgba(233,194,122,.35); backdrop-filter: blur(6px);
   box-shadow: 0 10px 40px rgba(0,0,0,.4); transition: opacity .5s, transform .5s;
 }
 .task-card.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
@@ -162,7 +162,7 @@ body.free .journey { top: 0; }
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%); z-index: 15; text-align: center;
   width: min(640px, 92vw); padding: 34px 28px; border-radius: 22px; opacity: 0; pointer-events: none;
   background: radial-gradient(ellipse at top, rgba(40, 30, 60, .55), rgba(6, 8, 18, .72)); border: 1px solid rgba(233,194,122,.28);
-  backdrop-filter: blur(10px); transition: opacity 1.6s, transform 1.6s;
+  backdrop-filter: blur(6px); transition: opacity 1.6s, transform 1.6s;
 }
 .finale.show { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
 .finale-title { font-family: var(--serif); font-weight: 400; font-size: clamp(2rem, 5vw, 3rem); margin: 0; }
@@ -179,7 +179,7 @@ body.free .journey { top: 0; }
 .sky-hint.show { opacity: 1; }
 
 /* ---------- modal ---------- */
-.glass-modal { background: rgba(12, 15, 28, .92); color: #fff; border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(16px); }
+.glass-modal { background: rgba(12, 15, 28, .92); color: #fff; border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(6px); }
 .glass-modal .modal-title { font-family: var(--serif); font-size: 1.5rem; }
 .glass-modal .form-control { background: rgba(255,255,255,.06); border: 1px solid var(--line); color: #fff; }
 .glass-modal .form-control:focus { box-shadow: 0 0 0 .2rem rgba(233,194,122,.25); border-color: var(--gold); }

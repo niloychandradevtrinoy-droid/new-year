@@ -1,6 +1,5 @@
 // The Sundarbans world: road, terrain, river, mangrove forest, village, sky & time-of-day
 import * as THREE from "three";
-import { Water } from "three/addons/objects/Water.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { mulberry32, fbm, smoothstep, lerp, clamp } from "./util.js";
 
@@ -205,55 +204,107 @@ export function createRoadMesh(scene, road) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  WATER                                                              */
+/*  SINGLE-PASS GLSL WATER (locked 60 FPS — no double scene render!)   */
 /* ------------------------------------------------------------------ */
-function makeWaterNormals() {
-  const S = 256;
-  const data = new Uint8Array(S * S * 4);
-  const hgt = (x, y) => {
-    const u = (x / S) * Math.PI * 2, v = (y / S) * Math.PI * 2;
-    return (
-      Math.sin(u * 3 + Math.sin(v * 2) * 1.5) * 0.5 +
-      Math.sin(v * 5 + u * 2) * 0.3 +
-      Math.sin(u * 9 - v * 7) * 0.12 +
-      Math.sin(u * 15 + v * 13) * 0.06
-    );
-  };
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++) {
-      const dx = hgt(x + 1, y) - hgt(x - 1, y);
-      const dy = hgt(x, y + 1) - hgt(x, y - 1);
-      const n = new THREE.Vector3(-dx * 6, -dy * 6, 1).normalize();
-      const i = (y * S + x) * 4;
-      data[i] = (n.x * 0.5 + 0.5) * 255;
-      data[i + 1] = (n.y * 0.5 + 0.5) * 255;
-      data[i + 2] = (n.z * 0.5 + 0.5) * 255;
-      data[i + 3] = 255;
-    }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
+export function createWater(scene) {
+  const geo = new THREE.PlaneGeometry(900, 900, 1, 1);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      time: { value: 0 },
+      sunDirection: { value: new THREE.Vector3(0.3, 0.6, -0.7).normalize() },
+      sunColor: { value: new THREE.Color(0xffc890) },
+      waterColor: { value: new THREE.Color(0x0e1f1b) },
+      skyTop: { value: new THREE.Color(0x070b20) },
+      skyHorizon: { value: new THREE.Color(0x1c2550) },
+      fogColor: { value: new THREE.Color(0x141c36) },
+      fogDensity: { value: 0.012 },
+      flashColor: { value: new THREE.Color(0xffffff) },
+      flashAmt: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float time, fogDensity, flashAmt;
+      uniform vec3 sunDirection, sunColor, waterColor, skyTop, skyHorizon, fogColor, flashColor;
+      varying vec3 vWorldPos;
 
-export function createWater(scene, lowPower) {
-  const geo = new THREE.PlaneGeometry(1600, 1600);
-  const water = new Water(geo, {
-    textureWidth: lowPower ? 256 : 512,
-    textureHeight: lowPower ? 256 : 512,
-    waterNormals: makeWaterNormals(),
-    sunDirection: new THREE.Vector3(0.3, 0.6, -0.7).normalize(),
-    sunColor: 0xffc890,
-    waterColor: 0x0e1f1b,
-    distortionScale: 1.6,
-    fog: true,
+      float wave(vec2 p, vec2 dir, float freq, float speed) {
+        return sin(dot(p, dir) * freq + time * speed);
+      }
+
+      vec3 getNormal(vec2 p) {
+        float e = 0.25;
+        float h = 0.0;
+        vec2 d1 = normalize(vec2(0.8, 0.45));
+        vec2 d2 = normalize(vec2(-0.45, 0.9));
+        vec2 d3 = normalize(vec2(0.3, -0.95));
+        vec2 d4 = normalize(vec2(-0.92, -0.35));
+
+        float h0 =
+          wave(p, d1, 0.35, 1.1) * 0.26 +
+          wave(p, d2, 0.62, 1.55) * 0.16 +
+          wave(p, d3, 1.15, 2.2) * 0.09 +
+          wave(p, d4, 2.05, 2.9) * 0.045;
+        float hx =
+          wave(p + vec2(e, 0.0), d1, 0.35, 1.1) * 0.26 +
+          wave(p + vec2(e, 0.0), d2, 0.62, 1.55) * 0.16 +
+          wave(p + vec2(e, 0.0), d3, 1.15, 2.2) * 0.09 +
+          wave(p + vec2(e, 0.0), d4, 2.05, 2.9) * 0.045;
+        float hz =
+          wave(p + vec2(0.0, e), d1, 0.35, 1.1) * 0.26 +
+          wave(p + vec2(0.0, e), d2, 0.62, 1.55) * 0.16 +
+          wave(p + vec2(0.0, e), d3, 1.15, 2.2) * 0.09 +
+          wave(p + vec2(0.0, e), d4, 2.05, 2.9) * 0.045;
+
+        return normalize(vec3((h0 - hx) * 1.4, 1.0, (h0 - hz) * 1.4));
+      }
+
+      void main() {
+        vec3 n = getNormal(vWorldPos.xz);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float NdotV = max(dot(n, V), 0.0);
+
+        // Schlick Fresnel
+        float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 4.0);
+
+        // Sky reflection blend
+        vec3 R = reflect(-V, n);
+        float skyT = pow(clamp(R.y, 0.0, 1.0), 0.65);
+        vec3 skyRefl = mix(skyHorizon, skyTop, skyT);
+
+        // Shimmering sun/moon specular highlight path
+        vec3 L = normalize(sunDirection);
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(n, H), 0.0), 120.0) * 1.85;
+        float broad = pow(max(dot(n, H), 0.0), 18.0) * 0.22;
+
+        // Firework flash shimmer on the river
+        float rip = 0.55 + 0.45 * sin(vWorldPos.x * 0.5 + time * 4.0) * cos(vWorldPos.z * 0.4 - time * 3.0);
+        vec3 fwRefl = flashColor * flashAmt * fresnel * rip * 0.8;
+
+        vec3 col = mix(waterColor, skyRefl, fresnel * 0.88);
+        col += sunColor * (spec + broad) * smoothstep(-0.08, 0.2, L.y);
+        col += fwRefl;
+
+        // Exponential squared fog matching scene.fog
+        float dist = length(cameraPosition - vWorldPos);
+        float fogF = 1.0 - exp(-fogDensity * fogDensity * dist * dist);
+        col = mix(col, fogColor, clamp(fogF, 0.0, 1.0));
+
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
+  const water = new THREE.Mesh(geo, mat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(-20, WATER_Y, -155);
-  water.material.uniforms.size.value = 6;
+  water.receiveShadow = false;
   scene.add(water);
   return water;
 }
@@ -463,7 +514,7 @@ function mangroveTemplate(rand) {
   // foliage cards with spherical normals
   const cards = [];
   clusters.forEach((cc, ci) => {
-    const n = ci === 0 ? 14 : 9;
+    const n = ci === 0 ? 9 : 6;
     const rad = ci === 0 ? 1.4 : 1.1;
     for (let k = 0; k < n; k++) {
       const s = 1.5 + rand() * 1.0;
@@ -486,10 +537,10 @@ function mangroveTemplate(rand) {
 
 function nipaTemplate(rand) {
   const fronds = [];
-  const n = 9 + Math.floor(rand() * 5);
+  const n = 7;
   for (let i = 0; i < n; i++) {
     const L = 2.6 + rand() * 1.6;
-    const pl = new THREE.PlaneGeometry(0.55, L, 1, 8);
+    const pl = new THREE.PlaneGeometry(0.55, L, 1, 4);
     pl.translate(0, L / 2, 0);
     const p = pl.attributes.position;
     const elev = 0.35 + rand() * 0.6; // radians from vertical
@@ -526,7 +577,7 @@ export function createForest(scene, road, heightFn, lowPower) {
   });
 
   const VARIANTS = 4;
-  const total = lowPower ? 520 : 1250;
+  const total = lowPower ? 260 : 440;
   const templates = Array.from({ length: VARIANTS }, () => mangroveTemplate(rand));
   const placements = templates.map(() => []);
 
@@ -571,7 +622,7 @@ export function createForest(scene, road, heightFn, lowPower) {
       leaves.setColorAt(i, col);
     });
     wood.castShadow = true;
-    leaves.castShadow = true;
+    leaves.castShadow = false;
     wood.receiveShadow = true;
     leaves.receiveShadow = true;
     group.add(wood, leaves);
@@ -585,7 +636,7 @@ export function createForest(scene, road, heightFn, lowPower) {
     roughness: 0.9,
   });
   const nipaGeo = nipaTemplate(rand);
-  const nipaCount = lowPower ? 260 : 650;
+  const nipaCount = lowPower ? 130 : 240;
   const nipa = new THREE.InstancedMesh(nipaGeo, nipaMat, nipaCount);
   let ni = 0;
   tries = 0;
@@ -609,11 +660,11 @@ export function createForest(scene, road, heightFn, lowPower) {
     ni++;
   }
   nipa.count = ni;
-  nipa.castShadow = true;
+  nipa.castShadow = false;
   group.add(nipa);
 
   // pneumatophores (breathing roots poking from the mud)
-  const pnCount = lowPower ? 4000 : 11000;
+  const pnCount = lowPower ? 1100 : 2200;
   const pnGeo = new THREE.ConeGeometry(0.022, 0.34, 4, 1);
   pnGeo.translate(0, 0.17, 0);
   const pn = new THREE.InstancedMesh(pnGeo, new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: 1 }), pnCount);
@@ -648,7 +699,7 @@ export function createForest(scene, road, heightFn, lowPower) {
   g1.translate(0, 0.4, 0);
   const g2 = g1.clone().rotateY(Math.PI / 2);
   const grassGeo = mergeGeometries([g1, g2]);
-  const grassCount = lowPower ? 1600 : 4200;
+  const grassCount = lowPower ? 800 : 1500;
   const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
   let gi = 0;
   tries = 0;
@@ -709,6 +760,7 @@ export function createVillage(scene, road, heightFn) {
     [13, 4, 0.9],
     [-12, -4, 2.6],
   ];
+  const lights = [];
   huts.forEach(([x, z, ry], i) => {
     const hut = new THREE.Group();
     const w = 4.2, d = 3.4, hgt = 2.2;
@@ -734,6 +786,7 @@ export function createVillage(scene, road, heightFn) {
       const lamp = new THREE.PointLight(0xffa04a, 6, 14, 2);
       lamp.position.set(0.8, 1.4, d / 2 + 0.8);
       hut.add(lamp);
+      lights.push(lamp);
     }
     group.add(hut);
   });
@@ -783,7 +836,7 @@ export function createVillage(scene, road, heightFn) {
   group.add(sign);
 
   scene.add(group);
-  return group;
+  return { group, lights };
 }
 
 /* ------------------------------------------------------------------ */
@@ -798,28 +851,39 @@ const KEYS = [
 ];
 
 export function createLighting(scene) {
-  const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x2a2016, 0.6);
+  const hemi = new THREE.HemisphereLight(0x9fb4ff, 0x2a2016, 0.75);
   scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   const sc = key.shadow.camera;
-  sc.left = -28;
-  sc.right = 28;
-  sc.top = 28;
-  sc.bottom = -28;
+  sc.left = -20;
+  sc.right = 20;
+  sc.top = 20;
+  sc.bottom = -20;
   sc.near = 1;
-  sc.far = 160;
-  key.shadow.bias = -0.0004;
+  sc.far = 140;
+  key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.04;
   scene.add(key, key.target);
-  const fill = new THREE.DirectionalLight(0x6f86c8, 0.25);
-  fill.position.set(-30, 40, 30);
-  scene.add(fill);
 
   const moonDirBase = new THREE.Vector3(-0.45, 0.55, -0.7).normalize();
-  const tmpA = new THREE.Color(), tmpB = new THREE.Color();
+  const tmpA = new THREE.Color();
+  const tmpB = new THREE.Color();
+  const tmpTop = new THREE.Color();
+  const tmpHor = new THREE.Color();
+  const tmpFog = new THREE.Color();
+  const tmpKey = new THREE.Color();
+  const tmpWhite = new THREE.Color(0xffffff);
+  const tmpGround = new THREE.Color(0x2a2016).multiplyScalar(0.6);
+  const tmpWaterDay = new THREE.Color(0x0e1f1b);
+  const tmpWaterNight = new THREE.Color(0x050b14);
+  const tmpSunUpVec = new THREE.Vector3();
   const state = { sunDir: new THREE.Vector3(), keyDir: new THREE.Vector3(), night: 0 };
+  const sampleOut = {
+    elev: 0, az: 0, top: tmpTop, hor: tmpHor, fog: tmpFog, key: tmpKey,
+    keyI: 0, hemi: 0, stars: 0, moon: 0, sunAmt: 0, exp: 1, fogD: 0.012,
+  };
 
   function sample(p) {
     p = clamp(p, 0, 1);
@@ -827,12 +891,20 @@ export function createLighting(scene) {
     while (i < KEYS.length - 2 && p > KEYS[i + 1].p) i++;
     const a = KEYS[i], b = KEYS[i + 1];
     const t = smoothstep(a.p, b.p, p);
-    const mix = (k) => lerp(a[k], b[k], t);
-    const col = (k) => tmpA.set(a[k]).lerp(tmpB.set(b[k]), t).clone();
-    return {
-      elev: mix("elev"), az: mix("az"), top: col("top"), hor: col("hor"), fog: col("fog"), key: col("key"),
-      keyI: mix("keyI"), hemi: mix("hemi"), stars: mix("stars"), moon: mix("moon"), sunAmt: mix("sunAmt"), exp: mix("exp"), fogD: mix("fogD"),
-    };
+    sampleOut.elev = lerp(a.elev, b.elev, t);
+    sampleOut.az = lerp(a.az, b.az, t);
+    sampleOut.top.copy(tmpA.set(a.top)).lerp(tmpB.set(b.top), t);
+    sampleOut.hor.copy(tmpA.set(a.hor)).lerp(tmpB.set(b.hor), t);
+    sampleOut.fog.copy(tmpA.set(a.fog)).lerp(tmpB.set(b.fog), t);
+    sampleOut.key.copy(tmpA.set(a.key)).lerp(tmpB.set(b.key), t);
+    sampleOut.keyI = lerp(a.keyI, b.keyI, t);
+    sampleOut.hemi = lerp(a.hemi, b.hemi, t);
+    sampleOut.stars = lerp(a.stars, b.stars, t);
+    sampleOut.moon = lerp(a.moon, b.moon, t);
+    sampleOut.sunAmt = lerp(a.sunAmt, b.sunAmt, t);
+    sampleOut.exp = lerp(a.exp, b.exp, t);
+    sampleOut.fogD = lerp(a.fogD, b.fogD, t);
+    return sampleOut;
   }
 
   function update(p, ctx) {
@@ -841,14 +913,15 @@ export function createLighting(scene) {
     state.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
     // key light: from the sun while it is up, from the moon at night
     const sunUp = smoothstep(-3, 3, k.elev);
-    state.keyDir.copy(moonDirBase).lerp(new THREE.Vector3(state.sunDir.x, Math.max(state.sunDir.y, 0.12), state.sunDir.z), sunUp).normalize();
+    tmpSunUpVec.set(state.sunDir.x, Math.max(state.sunDir.y, 0.12), state.sunDir.z);
+    state.keyDir.copy(moonDirBase).lerp(tmpSunUpVec, sunUp).normalize();
     state.night = 1 - sunUp;
 
     key.color.copy(k.key);
     key.intensity = k.keyI;
-    hemi.intensity = k.hemi;
-    hemi.color.copy(k.top).lerp(new THREE.Color(0xffffff), 0.35);
-    hemi.groundColor.set(0x2a2016).multiplyScalar(0.6);
+    hemi.intensity = k.hemi * 1.18;
+    hemi.color.copy(k.top).lerp(tmpWhite, 0.35);
+    hemi.groundColor.copy(tmpGround);
 
     const focus = ctx.focus;
     key.position.copy(focus).addScaledVector(state.keyDir, 70);
@@ -870,9 +943,13 @@ export function createLighting(scene) {
     const wu = ctx.water.material.uniforms;
     wu.sunDirection.value.copy(sunUp > 0.5 ? state.sunDir : moonDirBase);
     wu.sunColor.value.copy(k.key);
-    wu.waterColor.value.set(0x0e1f1b).lerp(new THREE.Color(0x050b14), state.night);
+    wu.waterColor.value.copy(tmpWaterDay).lerp(tmpWaterNight, state.night);
+    wu.skyTop.value.copy(k.top);
+    wu.skyHorizon.value.copy(k.hor);
+    wu.fogColor.value.copy(k.fog);
+    wu.fogDensity.value = k.fogD;
     return k;
   }
 
-  return { hemi, key, fill, update, state };
+  return { hemi, key, update, state };
 }

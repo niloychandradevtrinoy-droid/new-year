@@ -157,7 +157,7 @@ export function createWishFlies(scene) {
 /*  FIREWORKS                                                          */
 /* ------------------------------------------------------------------ */
 export function createFireworks(scene, onBoom) {
-  const MAX = 26000;
+  const MAX = 9000;
   const pos = new Float32Array(MAX * 3);
   const col = new Float32Array(MAX * 3);
   const alpha = new Float32Array(MAX);
@@ -169,6 +169,7 @@ export function createFireworks(scene, onBoom) {
   const grav = new Float32Array(MAX);
   const sparkle = new Uint8Array(MAX);
   let cursor = 0;
+  let aliveCount = 0;
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -187,14 +188,16 @@ export function createFireworks(scene, onBoom) {
   points.frustumCulled = false;
   scene.add(points);
 
-  // flash lights
+  // flash lights (hidden when idle so they cost 0 GPU shader work during forest ride)
   const flashes = [];
   for (let i = 0; i < 3; i++) {
     const l = new THREE.PointLight(0xffffff, 0, 120, 1.6);
+    l.visible = false;
     scene.add(l);
     flashes.push(l);
   }
   let flashIdx = 0;
+  const flashInfo = { color: new THREE.Color(0xffffff), intensity: 0 };
 
   const rockets = [];
   const rand = Math.random;
@@ -203,6 +206,7 @@ export function createFireworks(scene, onBoom) {
   function emit(p, v, c, lf, sz, dr = 0.985, g = 3.2, spk = 0) {
     const i = cursor;
     cursor = (cursor + 1) % MAX;
+    if (life[i] <= 0) aliveCount++;
     pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
     vel[i * 3] = v.x; vel[i * 3 + 1] = v.y; vel[i * 3 + 2] = v.z;
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
@@ -216,10 +220,10 @@ export function createFireworks(scene, onBoom) {
     const c1 = new THREE.Color(color ?? PALETTE[Math.floor(rand() * PALETTE.length)]);
     const c2 = new THREE.Color(PALETTE[Math.floor(rand() * PALETTE.length)]);
     const v = new THREE.Vector3();
-    const n = type === "willow" ? 420 : type === "text" ? 1100 : 520;
+    const n = type === "willow" ? 340 : type === "text" ? 900 : 380;
     if (type === "text") {
       const key = color || "2027";
-      if (!textCache[key]) textCache[key] = sampleTextPoints(key, 1100, Math.random);
+      if (!textCache[key]) textCache[key] = sampleTextPoints(key, 900, Math.random);
       const pts = textCache[key];
       const gold = new THREE.Color(0xffd98a);
       for (let i = 0; i < pts.length; i++) {
@@ -258,6 +262,9 @@ export function createFireworks(scene, onBoom) {
     f.position.copy(p);
     f.color.copy(type === "heart" ? new THREE.Color(0xff3b6b) : c1);
     f.intensity = 900;
+    f.visible = true;
+    flashInfo.color.copy(f.color);
+    flashInfo.intensity = 1.0;
     onBoom && onBoom(p);
   }
 
@@ -265,28 +272,58 @@ export function createFireworks(scene, onBoom) {
     rockets.push({ p: from.clone(), from: from.clone(), to: to.clone(), t: 0, dur: 1.4 + rand() * 0.5, type, color });
   }
 
-  const api = { launch, burst, update, material: mat, right: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0), get active() { return rockets.length; } };
+  const api = {
+    launch, burst, update, material: mat, flashInfo,
+    right: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0),
+    get active() { return rockets.length; },
+  };
   const tv = new THREE.Vector3();
   const trailC = new THREE.Color(0xffc890);
   function update(dt) {
+    // Fade flash lights & water flash reflection
+    let maxF = 0;
+    for (let i = 0; i < flashes.length; i++) {
+      const f = flashes[i];
+      if (!f.visible) continue;
+      f.intensity *= Math.pow(0.02, dt);
+      if (f.intensity <= 0.5) {
+        f.intensity = 0;
+        f.visible = false;
+      } else if (f.intensity > maxF) {
+        maxF = f.intensity;
+        flashInfo.color.copy(f.color);
+      }
+    }
+    flashInfo.intensity = Math.min(1, maxF / 650);
+
+    // Zero-cost early return when no fireworks are active
+    if (rockets.length === 0 && aliveCount === 0) return;
+
     for (let r = rockets.length - 1; r >= 0; r--) {
       const k = rockets[r];
       k.t += dt / k.dur;
       const e = 1 - Math.pow(1 - Math.min(k.t, 1), 2);
       k.p.lerpVectors(k.from, k.to, e);
       k.p.x += Math.sin(k.t * 20) * 0.05;
-      for (let j = 0; j < 3; j++) emit(k.p, tv.set((rand() - 0.5) * 0.8, -1 - rand(), (rand() - 0.5) * 0.8), trailC, 0.5 + rand() * 0.3, 0.55, 0.9, 1);
+      for (let j = 0; j < 2; j++) emit(k.p, tv.set((rand() - 0.5) * 0.8, -1 - rand(), (rand() - 0.5) * 0.8), trailC, 0.5 + rand() * 0.3, 0.55, 0.9, 1);
       if (k.t >= 1) {
         burst(k.p, k.type, k.color);
         rockets.splice(r, 1);
       }
     }
+    let remaining = 0;
     for (let i = 0; i < MAX; i++) {
       if (life[i] <= 0) {
         if (alpha[i] !== 0) alpha[i] = 0;
         continue;
       }
       life[i] -= dt;
+      if (life[i] <= 0) {
+        life[i] = 0;
+        alpha[i] = 0;
+        continue;
+      }
+      remaining++;
       const d = Math.pow(drag[i], dt * 60);
       vel[i * 3] *= d;
       vel[i * 3 + 1] = vel[i * 3 + 1] * d - grav[i] * dt;
@@ -299,11 +336,11 @@ export function createFireworks(scene, onBoom) {
       if (sparkle[i] && lt < 0.6) a *= Math.random() < 0.5 ? 1 : 0.15;
       alpha[i] = Math.max(0, a);
     }
+    aliveCount = remaining;
     geo.attributes.position.needsUpdate = true;
     geo.attributes.aAlpha.needsUpdate = true;
     geo.attributes.aColor.needsUpdate = true;
     geo.attributes.aSize.needsUpdate = true;
-    flashes.forEach((f) => (f.intensity *= Math.pow(0.02, dt)));
   }
 
   return api;

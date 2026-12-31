@@ -344,43 +344,47 @@ export class Soundscape {
     }
   }
 
-  /* ---- Warm human-like humming ("gun-guniye gaan") ---- */
+  /* ---- Warm acoustic bamboo flute / soft breathy hum ---- */
   _initHumming() {
     const ctx = this.ctx;
     this.humGain = ctx.createGain();
     this.humGain.gain.value = 0;
 
-    // Two vocal formant filters for a realistic closed-mouth male "hmmm" tone
-    const f1 = ctx.createBiquadFilter();
-    f1.type = "bandpass";
-    f1.frequency.value = 340;
-    f1.Q.value = 3.2;
-
-    const f2 = ctx.createBiquadFilter();
-    f2.type = "bandpass";
-    f2.frequency.value = 920;
-    f2.Q.value = 4.0;
-
+    // Warm low-pass filter to keep the melody organic and gentle
     const warmth = ctx.createBiquadFilter();
     warmth.type = "lowpass";
-    warmth.frequency.value = 1350;
+    warmth.frequency.value = 1100;
+    warmth.Q.value = 0.7;
+
+    // Subtle breathy air band-pass for natural Bansuri character
+    const breathNoise = ctx.createBufferSource();
+    breathNoise.buffer = this._noise(4);
+    breathNoise.loop = true;
+    const breathFilter = ctx.createBiquadFilter();
+    breathFilter.type = "bandpass";
+    breathFilter.frequency.value = 900;
+    breathFilter.Q.value = 1.6;
+    this.breathGain = ctx.createGain();
+    this.breathGain.gain.value = 0;
+    breathNoise.connect(breathFilter).connect(this.breathGain).connect(warmth);
+    breathNoise.start();
 
     this.humInput = ctx.createGain();
     this.humInput.gain.value = 1;
-    this.humInput.connect(f1).connect(warmth);
-    this.humInput.connect(f2).connect(warmth);
+    this.humInput.connect(warmth);
     warmth.connect(this.humGain);
     this.humGain.connect(this.master);
     this.humGain.connect(this.reverb);
 
-    // Soulful Bengali Bhatiali / folk-inspired humming phrase (baritone male range)
+    // Soulful Bengali Bhatiali / folk-inspired flute phrase (warm mid register)
     const melody = [
-      [196.0, 0.75], [220.0, 0.55], [246.94, 0.9], [220.0, 0.5],
-      [196.0, 0.85], [164.81, 1.1], [0, 0.55],
-      [196.0, 0.6], [246.94, 0.75], [293.66, 0.95], [261.63, 0.65],
-      [246.94, 0.85], [220.0, 1.15], [0, 0.75],
+      [293.66, 0.85], [329.63, 0.65], [392.0, 1.05], [329.63, 0.6],
+      [293.66, 0.9], [246.94, 1.2], [0, 0.7],
+      [293.66, 0.7], [392.0, 0.85], [440.0, 1.05], [392.0, 0.7],
+      [329.63, 0.9], [293.66, 1.25], [0, 0.85],
     ];
 
+    let lastFreq = 293.66;
     const stepHum = () => {
       if (!this.ctx) return;
       const [freq, dur] = melody[this._humIdx++ % melody.length];
@@ -388,37 +392,53 @@ export class Soundscape {
         const t = ctx.currentTime;
         const osc1 = ctx.createOscillator();
         const osc2 = ctx.createOscillator();
-        osc1.type = "sawtooth";
-        osc2.type = "triangle";
-        osc1.frequency.setValueAtTime(freq * 0.985, t);
-        osc1.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
-        osc2.frequency.setValueAtTime(freq * 0.985, t);
-        osc2.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
+        const g1 = ctx.createGain();
+        const g2 = ctx.createGain();
 
-        // natural vocal vibrato
+        // Pure sine fundamental + soft 2nd harmonic (no harsh sawtooth)
+        osc1.type = "sine";
+        osc2.type = "sine";
+        osc1.frequency.setValueAtTime(lastFreq, t);
+        osc1.frequency.exponentialRampToValueAtTime(freq, t + 0.12);
+        osc2.frequency.setValueAtTime(lastFreq * 2, t);
+        osc2.frequency.exponentialRampToValueAtTime(freq * 2, t + 0.12);
+        lastFreq = freq;
+
+        // Slow gentle natural vibrato
         const vib = ctx.createOscillator();
-        vib.frequency.value = 5.2;
+        vib.frequency.value = 4.6;
         const vibG = ctx.createGain();
-        vibG.gain.value = 2.6;
+        vibG.gain.value = 1.8;
         vib.connect(vibG).connect(osc1.frequency);
-        vib.connect(vibG).connect(osc2.frequency);
+        const vibG2 = ctx.createGain();
+        vibG2.gain.value = 3.6;
+        vib.connect(vibG2).connect(osc2.frequency);
 
         const env = ctx.createGain();
         env.gain.setValueAtTime(0.0001, t);
-        env.gain.linearRampToValueAtTime(0.22, t + 0.14);
-        env.gain.setValueAtTime(0.18, t + dur * 0.7);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
+        env.gain.linearRampToValueAtTime(0.24, t + 0.18);
+        env.gain.setValueAtTime(0.2, t + dur * 0.65);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
 
-        osc1.connect(env);
-        osc2.connect(env);
+        g1.gain.value = 1.0;
+        g2.gain.value = 0.18;
+
+        osc1.connect(g1).connect(env);
+        osc2.connect(g2).connect(env);
         env.connect(this.humInput);
+
+        // Gentle breath whisper synced with note
+        this.breathGain.gain.cancelScheduledValues(t);
+        this.breathGain.gain.setValueAtTime(0.0001, t);
+        this.breathGain.gain.linearRampToValueAtTime(0.015, t + 0.15);
+        this.breathGain.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
 
         osc1.start(t);
         osc2.start(t);
         vib.start(t);
-        osc1.stop(t + dur + 0.12);
-        osc2.stop(t + dur + 0.12);
-        vib.stop(t + dur + 0.12);
+        osc1.stop(t + dur + 0.18);
+        osc2.stop(t + dur + 0.18);
+        vib.stop(t + dur + 0.18);
       }
       this._humTimer = setTimeout(stepHum, dur * 1000);
     };
@@ -428,12 +448,38 @@ export class Soundscape {
   setHumming(on) {
     this.hummingWanted = on;
     if (this.ctx && this.humGain) {
-      const target = on && !this.speaking ? 0.55 : 0;
+      const target = on && !this.speaking ? 0.22 : 0;
       this.humGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
     }
   }
 
-  /* ---- Realistic Bengali human voice via /api/tts (PradeepNeural) + fallback ---- */
+  /* ---- Background preloader for instant natural Bengali voice ---- */
+  async preloadBangla(lines = []) {
+    if (!Array.isArray(lines) || !lines.length) return;
+    const queue = lines.filter((line) => line && !this._ttsCache.has(line));
+    const worker = async () => {
+      while (queue.length > 0) {
+        const text = queue.shift();
+        if (!text || this._ttsCache.has(text)) continue;
+        try {
+          const ctrl = new AbortController();
+          const to = setTimeout(() => ctrl.abort(), 8000);
+          const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
+          clearTimeout(to);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (blob.size > 0) {
+            this._ttsCache.set(text, URL.createObjectURL(blob));
+          }
+        } catch (_) {
+          // Silently skip; speakBangla will retry or fall back
+        }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+  }
+
+  /* ---- Realistic Bengali human voice via /api/tts + cached playback ---- */
   async speakBangla(text, { onStart, onEnd } = {}) {
     if (!text) return;
     if (this._currentAudio) {
@@ -444,12 +490,16 @@ export class Soundscape {
 
     this.speaking = true;
     if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+    if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(0.018, this.ctx.currentTime, 0.2);
     onStart && onStart();
 
     const finish = () => {
       this.speaking = false;
       if (this.ctx && this.humGain && this.hummingWanted) {
-        this.humGain.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.45);
+        this.humGain.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.45);
+      }
+      if (this.ctx && this.musicGain) {
+        this.musicGain.gain.setTargetAtTime(0.05, this.ctx.currentTime, 0.5);
       }
       onEnd && onEnd();
     };
@@ -463,28 +513,29 @@ export class Soundscape {
       let url = this._ttsCache.get(text);
       if (!url) {
         const ctrl = new AbortController();
-        const to = setTimeout(() => ctrl.abort(), 5000);
+        const to = setTimeout(() => ctrl.abort(), 8000);
         const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
         clearTimeout(to);
         if (!res.ok) throw new Error("tts unavailable");
         const blob = await res.blob();
+        if (!blob.size) throw new Error("empty audio");
         url = URL.createObjectURL(blob);
         this._ttsCache.set(text, url);
       }
       const audio = new Audio(url);
-      audio.volume = 0.95;
+      audio.volume = 0.96;
       audio.muted = !this.enabled;
       this._currentAudio = audio;
       audio.onended = finish;
       audio.onerror = finish;
       await audio.play();
     } catch (_) {
-      // Fallback to browser SpeechSynthesis in Bengali
+      // Last-resort browser SpeechSynthesis fallback in Bengali
       if (window.speechSynthesis) {
         const utt = new SpeechSynthesisUtterance(text);
         utt.lang = "bn-BD";
-        utt.rate = 0.96;
-        utt.pitch = 0.95;
+        utt.rate = 0.94;
+        utt.pitch = 0.96;
         const voices = window.speechSynthesis.getVoices();
         const bn = voices.find((v) => /bn[-_]?BD/i.test(v.lang)) || voices.find((v) => /^bn/i.test(v.lang));
         if (bn) utt.voice = bn;

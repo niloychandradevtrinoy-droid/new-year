@@ -3,6 +3,9 @@ import io
 import mimetypes
 import os
 import random
+import re
+import urllib.parse
+import urllib.request
 from flask import Flask, render_template, request, jsonify, Response
 
 mimetypes.add_type("application/javascript", ".js")
@@ -39,9 +42,15 @@ def get_wish():
     })
 
 
-async def _synthesize_edge_tts(text: str, voice: str = "bn-BD-PradeepNeural", rate: str = "+4%") -> bytes:
+async def _synthesize_edge_tts(
+    text: str,
+    voice: str = "bn-BD-PradeepNeural",
+    rate: str = "-2%",
+    pitch: str = "-2Hz",
+) -> bytes:
     import edge_tts
-    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+
+    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
     buf = io.BytesIO()
     async for chunk in comm.stream():
         if chunk["type"] == "audio":
@@ -49,25 +58,102 @@ async def _synthesize_edge_tts(text: str, voice: str = "bn-BD-PradeepNeural", ra
     return buf.getvalue()
 
 
+def _split_tts_chunks(text: str, max_len: int = 180) -> list[str]:
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= max_len:
+        return [text]
+
+    parts = re.split(r"(?<=[।!?,;])\s*", text)
+    chunks: list[str] = []
+    current = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if len(part) > max_len:
+            words = part.split(" ")
+            for word in words:
+                candidate = f"{current} {word}".strip() if current else word
+                if len(candidate) <= max_len:
+                    current = candidate
+                else:
+                    if current:
+                        chunks.append(current)
+                    current = word[:max_len]
+        else:
+            candidate = f"{current} {part}".strip() if current else part
+            if len(candidate) <= max_len:
+                current = candidate
+            else:
+                if current:
+                    chunks.append(current)
+                current = part
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _synthesize_gtts_fallback(text: str) -> bytes:
+    chunks = _split_tts_chunks(text, max_len=180)
+    out = io.BytesIO()
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+        "Accept": "audio/mpeg,*/*;q=0.9",
+        "Referer": "https://translate.google.com/",
+    }
+    for chunk in chunks:
+        q = urllib.parse.quote(chunk, safe="")
+        url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q={q}"
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = resp.read()
+            if not data:
+                raise RuntimeError("Empty chunk from Google Translate TTS")
+            out.write(data)
+    return out.getvalue()
+
+
 @app.route("/api/tts")
 def tts():
-    """Realistic Bangladeshi Bengali neural voice (PradeepNeural) via edge-tts."""
-    text = (request.args.get("text") or "").strip()[:240]
+    """Realistic Bangladeshi Bengali neural voice with automatic fallback."""
+    text = (request.args.get("text") or "").strip()[:300]
     if not text:
         return jsonify({"error": "missing text"}), 400
     voice = request.args.get("voice", "bn-BD-PradeepNeural")
-    rate = request.args.get("rate", "+4%")
+    rate = request.args.get("rate", "-2%")
+    pitch = request.args.get("pitch", "-2Hz")
+
+    errors = []
     try:
-        audio_bytes = asyncio.run(_synthesize_edge_tts(text, voice=voice, rate=rate))
-        if not audio_bytes:
-            return jsonify({"error": "empty audio"}), 502
-        return Response(
-            audio_bytes,
-            mimetype="audio/mpeg",
-            headers={"Cache-Control": "public, max-age=86400"},
+        audio_bytes = asyncio.run(
+            _synthesize_edge_tts(text, voice=voice, rate=rate, pitch=pitch)
         )
+        if audio_bytes:
+            return Response(
+                audio_bytes,
+                mimetype="audio/mpeg",
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+        errors.append("edge-tts returned empty audio")
     except Exception as exc:
-        return jsonify({"error": str(exc)}), 503
+        errors.append(f"edge-tts: {exc}")
+
+    try:
+        audio_bytes = _synthesize_gtts_fallback(text)
+        if audio_bytes:
+            return Response(
+                audio_bytes,
+                mimetype="audio/mpeg",
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+        errors.append("gtts fallback returned empty audio")
+    except Exception as exc:
+        errors.append(f"gtts fallback: {exc}")
+
+    return jsonify({"error": " | ".join(errors)}), 503
 
 
 if __name__ == "__main__":

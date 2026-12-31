@@ -17,7 +17,7 @@ import {
 import {
   createCyclist,
   createDeerHerd,
-  createTigerEyes,
+  createTiger,
   createBoat,
   createFireFalcon,
   createUnicorn,
@@ -93,9 +93,9 @@ const lowPower =
 
 const renderer = new THREE.WebGLRenderer({ antialias: !lowPower, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 container.appendChild(renderer.domElement);
@@ -113,10 +113,10 @@ const heightFn = makeHeightFn(road);
 
 createTerrain(scene, heightFn);
 createRoadMesh(scene, road);
-const water = createWater(scene, lowPower);
+const water = createWater(scene);
 const sky = createSky(scene);
 createForest(scene, road, heightFn, lowPower);
-createVillage(scene, road, heightFn);
+const village = createVillage(scene, road, heightFn);
 const lighting = createLighting(scene);
 
 const cyclist = createCyclist(scene);
@@ -144,19 +144,16 @@ const deer = createDeerHerd(scene, deerPositions, heightFn);
 // 2. Fire Falcon (আগুনের বাজপাখি)
 const fireFalcon = createFireFalcon(scene);
 
-// 3. Tiger eyes in the bushes near u = 0.46
-const tigerFrame = roadFrame(0.46);
-const tigerPos = tigerFrame.pos.clone().addScaledVector(tigerFrame.right, -4.5);
-tigerPos.y = heightFn(tigerPos.x, tigerPos.z) + 0.95;
-const tiger = createTigerEyes(scene, tigerPos);
+// 3. Full Royal Bengal Tiger stalking from the left mangroves near u = 0.45
+const tiger = createTiger(scene, roadFrame(0.45), heightFn);
 
-// 4. Mythical Unicorn (মায়াবী ইউনিকর্ন) near u = 0.60
-const uniFrame = roadFrame(0.60);
-const uniPos = uniFrame.pos.clone().addScaledVector(uniFrame.right, 5.4);
-const unicorn = createUnicorn(scene, uniPos, heightFn);
+// 4. Mythical Unicorn (মায়াবী ইউনিকর্ন) emerging near u = 0.57
+const unicorn = createUnicorn(scene, roadFrame(0.57), heightFn);
 
 // 5. Country boat on the river near the end
-const boat = createBoat(scene);
+const boatObj = createBoat(scene);
+const boat = boatObj.group;
+const boatLight = boatObj.light;
 const endFrame = roadFrame(0.995);
 boat.position.set(riverX(endFrame.pos.z) + 4, WATER_Y + 0.08, endFrame.pos.z - 22);
 boat.rotation.y = Math.PI * 0.45;
@@ -433,6 +430,7 @@ function stepTigerTask() {
   story.speed = Math.max(story.speed, 6.5);
   if (story.taskCount >= 3) {
     tiger.state.target = 0;
+    tiger.state.retreating = true;
     story.lookTargetYaw = 0;
     completeQuest("tiger");
     setTimeout(hideTask, 450);
@@ -686,6 +684,25 @@ window.addEventListener("keydown", (e) => {
 /* ------------------------------------------------------------------ */
 /*  UI BUTTONS & PERSONALIZE MODAL                                     */
 /* ------------------------------------------------------------------ */
+const VOICE_LINES = [
+  "আহা, কী সুন্দর বিকেল! বন্ধুরা নদীর ঘাটে ডাকছে, রাত বারোটার আগেই তাড়াতাড়ি যেতে হবে!",
+  "আরে বাহ! চিত্রা হরিণের দল! একটু বেল বাজিয়ে ওদের শুভেচ্ছা জানাই!",
+  "হাহা! ওরা বনের ভেতর দৌড়ে গেল! চলো, বন্ধুরা ডাকছে—তাড়াতাড়ি যাই!",
+  "বন্ধুরা বারবার ডাকছে, তাড়াতাড়ি ঘাটে পৌঁছাতে হবে!",
+  "ওই দেখো! আকাশে আগুনের বাজপাখি! কী অদ্ভুত সুন্দর দৃশ্য!",
+  "উফ! ঝোপের ভেতর বাঘের চোখ! ভয় পেলে চলবে না, শান্তভাবে প্যাডেল চালাতে হবে!",
+  "বাঁচা গেল! সুন্দরবনের রাজা আমাদের শান্তিতে যেতে দিল! বন্ধুরা অপেক্ষা করছে, জোরে চালাও!",
+  "এ আমি কী দেখছি! সুন্দরবনের জ্যোৎস্নায় এক মায়াবী ইউনিকর্ন!",
+  "কী সুন্দর জোনাকি! ৩টি জোনাকি ধরে আলো জমাও, তারপর তাড়াতাড়ি ঘাটে যাই!",
+  "বাহ! জোনাকিরা মিলে আকাশে ২০২৭ লিখছে! চলো, ঘাট আর বেশি দূরে নয়!",
+  "পৌঁছে গেছি! বন্ধুরা সব অপেক্ষা করছে! নদীতে প্রদীপ ভাসাই আর ফানুস উড়াই!",
+  "আর মাত্র কয়েক সেকেন্ড... নতুন বছর আসছে!",
+  "শুভ নববর্ষ ২০২৭! তোমার জীবন আলো, ভালোবাসা আর আনন্দে ভরে উঠুক!",
+];
+
+// Preload realistic Bengali audio clips in background for zero-delay playback
+sound.preloadBangla(VOICE_LINES);
+
 btnBegin.addEventListener("click", () => {
   sound.init();
   story.started = true;
@@ -783,6 +800,14 @@ function animate() {
 
       if (story.u >= 0.15 && !QUESTS[0].done) {
         startDeerTask();
+      } else if (story.u >= 0.22 && !story.triggered.has("hurry")) {
+        story.triggered.add("hurry");
+        showSubtitle(
+          "বন্ধুরা বারবার ডাকছে, তাড়াতাড়ি ঘাটে পৌঁছাতে হবে!",
+          "Friends keep calling — gotta reach the riverbank soon!",
+          4600,
+          true
+        );
       } else if (story.u >= 0.28 && !story.triggered.has("falcon")) {
         triggerFireFalcon();
       } else if (story.u >= 0.43 && !QUESTS[1].done) {
@@ -874,6 +899,13 @@ function animate() {
   journeyBike.style.left = `${p * 100}%`;
   clockEl.textContent = story.stage === "finale" ? "00:00" : formatClock(p);
 
+  // Toggle far-away point lights for locked 60 FPS
+  const villageLit = story.u < 0.14;
+  for (let i = 0; i < village.lights.length; i++) {
+    village.lights[i].visible = villageLit;
+  }
+  boatLight.visible = story.u > 0.72;
+
   // Lighting & time-of-day
   lighting.update(p, { focus: f.pos, sky, scene, renderer, water });
   const night = lighting.state.night;
@@ -881,7 +913,9 @@ function animate() {
   cyclist.update(dist, story.speed, dt);
 
   sky.material.uniforms.time.value = t;
-  water.material.uniforms.time.value += dt * 0.45;
+  water.material.uniforms.time.value += dt * 0.85;
+  water.material.uniforms.flashColor.value.copy(fireworks.flashInfo.color);
+  water.material.uniforms.flashAmt.value = fireworks.flashInfo.intensity;
 
   // Update all wildlife & mythical creatures
   deer.update(dt, t, f.pos, (pos) => {
@@ -890,7 +924,7 @@ function animate() {
     return away.lengthSq() > 0.01 ? away.normalize() : new THREE.Vector3(1, 0, 0);
   });
   fireFalcon.update(dt, t);
-  tiger.update(dt, t, f.pos);
+  tiger.update(dt, t, f.pos, story.stage);
   unicorn.update(dt, t, f.pos);
 
   boat.position.z = endFrame.pos.z - 22 + Math.sin(t * 0.12) * 8;
