@@ -1,5 +1,10 @@
+import mimetypes
 import os
+import random
 from flask import Flask, render_template, request, jsonify
+
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 app = Flask(
     __name__,
@@ -7,52 +12,29 @@ app = Flask(
     static_folder=os.path.join(os.path.dirname(__file__), "..", "static"),
 )
 
-SURPRISE_WISHES = [
-    {
-        "title": "Golden Fortune 2027",
-        "message": "May 2027 bring you unexpected breakthroughs, endless laughter, and dreams that turn into reality!",
-        "emoji": "✨"
-    },
-    {
-        "title": "Starlight Blessing",
-        "message": "Every star in tonight's sky is a wish for your happiness, health, and unstoppable success!",
-        "emoji": "🌟"
-    },
-    {
-        "title": "Magic Gift Box",
-        "message": "You unlocked a secret New Year blessing: 365 days of joy, 52 weeks of peace, and 12 months of wonder!",
-        "emoji": "🎁"
-    },
-    {
-        "title": "Midnight Spark",
-        "message": "Leave the worries in 2026! Step into 2027 with courage, love, and a heart full of excitement!",
-        "emoji": "🎆"
-    },
-    {
-        "title": "Dollhouse Cheer",
-        "message": "All the New Year dolls are dancing for you! Wishing you a magical, unforgettable year ahead!",
-        "emoji": "🧸"
-    },
-    {
-        "title": "Cosmic Surprise",
-        "message": "The universe has big plans for you in 2027. Keep shining bright and never stop dreaming!",
-        "emoji": "🚀"
-    }
+WISHES = [
+    "May 2027 carry you like a calm river — through quiet forests, past every fear, towards a sky full of light.",
+    "Leave every heavy shadow in 2026. May the new year bring you quiet mornings, bold journeys, and unexpected wonder.",
+    "Like fireflies finding each other in the dark, may good people and bright moments always find their way to you in 2027.",
+    "May every mile you ride in 2027 lead to peace, courage, and dreams that finally come true.",
+    "Here is to 365 new sunrises, gentle rivers, and a year that surprises you in the most beautiful ways.",
 ]
 
 
 @app.route("/")
 def index():
-    recipient = request.args.get("to", "Friend")
-    sender = request.args.get("from", "Someone Special")
+    recipient = request.args.get("to", "Friend").strip()[:40] or "Friend"
+    sender = request.args.get("from", "Someone Special").strip()[:40] or "Someone Special"
     return render_template("index.html", recipient=recipient, sender=sender)
 
 
+@app.route("/api/wish")
 @app.route("/api/surprise")
-def get_surprise():
-    import random
-    wish = random.choice(SURPRISE_WISHES)
-    return jsonify(wish)
+def get_wish():
+    return jsonify({
+        "year": 2027,
+        "message": random.choice(WISHES),
+    })
 
 
 if __name__ == "__main__":
