@@ -1,0 +1,134 @@
+:root {
+  --gold: #ffd700;
+  --pink: #ff4d8d;
+  --cyan: #00f0ff;
+}
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background: radial-gradient(circle at center, #0d102b 0%, #03040c 100%);
+  user-select: none;
+}
+
+h1, h2, h3, .text-gold {
+  font-family: 'Fredoka', sans-serif;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  cursor: grab;
+}
+
+#canvas-container:active {
+  cursor: grabbing;
+}
+
+.pointer-events-none {
+  pointer-events: none;
+}
+
+.pointer-events-auto {
+  pointer-events: auto;
+}
+
+.hud-top, .hud-bottom {
+  z-index: 10;
+}
+
+.text-gold {
+  color: var(--gold);
+  text-shadow: 0 0 12px rgba(255, 215, 0, 0.55);
+}
+
+.text-light-50 {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.glass-card {
+  background: rgba(15, 18, 42, 0.58);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+
+.glass-modal {
+  background: rgba(16, 20, 48, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 215, 0, 0.35);
+  border-radius: 24px;
+  box-shadow: 0 0 40px rgba(255, 215, 0, 0.2);
+}
+
+.btn-glass {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: all 0.25s ease;
+}
+
+.btn-glass:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  transform: translateY(-2px);
+}
+
+.btn-glow-gold {
+  background: linear-gradient(135deg, #ffd700, #ff9900);
+  color: #120e00;
+  border: none;
+  box-shadow: 0 0 18px rgba(255, 215, 0, 0.45);
+  transition: all 0.25s ease;
+}
+
+.btn-glow-gold:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 26px rgba(255, 215, 0, 0.75);
+  color: #120e00;
+}
+
+.btn-glow-pink {
+  background: linear-gradient(135deg, #ff4d8d, #b5179e);
+  color: #fff;
+  border: none;
+  box-shadow: 0 0 18px rgba(255, 77, 141, 0.45);
+  transition: all 0.25s ease;
+}
+
+.btn-glow-pink:hover, .btn-glow-pink.active {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 26px rgba(255, 77, 141, 0.8);
+  color: #fff;
+}
+
+.btn-glow-cyan {
+  background: linear-gradient(135deg, #00f0ff, #0077ff);
+  color: #021024;
+  border: none;
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.45);
+  transition: all 0.25s ease;
+}
+
+.btn-glow-cyan:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 26px rgba(0, 240, 255, 0.8);
+  color: #021024;
+}
+
+@keyframes bounceFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+.animate-bounce {
+  animation: bounceFloat 1.6s ease-in-out infinite;
+}
+
+#hint-badge {
+  z-index: 5;
+  transition: opacity 0.8s ease;
+}

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Happy New Year 2027 ✨ | Magical 3D Dollhouse &amp; Surprises</title>
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Outfit:wght@300;500;700&display=swap" rel="stylesheet" />
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body class="bg-dark text-light overflow-hidden">
+
+  <!-- 3D Three.js Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top Glassmorphic Header -->
+  <header class="hud-top position-fixed top-0 start-0 end-0 p-3 d-flex flex-wrap justify-content-between align-items-center pointer-events-none">
+    <div class="glass-card px-4 py-2 pointer-events-auto d-flex align-items-center gap-3">
+      <span class="fs-3">🎆</span>
+      <div>
+        <h1 class="h5 mb-0 fw-bold text-gold">Happy New Year 2027!</h1>
+        <small class="text-light-50">
+          For <span id="recipient-name" class="fw-semibold text-white">{{ recipient }}</span>
+          <span class="mx-1">•</span>
+          From <span id="sender-name" class="fw-semibold text-info">{{ sender }}</span>
+        </small>
+      </div>
+    </div>
+
+    <div class="d-flex gap-2 pointer-events-auto mt-2 mt-md-0">
+      <button id="btn-sound" class="btn btn-glass btn-sm rounded-pill px-3" title="Toggle Sound">
+        <i class="bi bi-volume-up-fill me-1"></i> Sound On
+      </button>
+      <button id="btn-customize" class="btn btn-glass btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#customizeModal">
+        <i class="bi bi-magic me-1"></i> Personalize
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Hint Badge -->
+  <div id="hint-badge" class="position-fixed top-50 start-50 translate-middle-x mt-5 pt-5 pointer-events-none text-center opacity-75">
+    <span class="badge rounded-pill bg-dark bg-opacity-75 border border-warning border-opacity-50 px-3 py-2 fs-6 shadow">
+      ✨ Click any <strong>Doll</strong> or <strong>Gift Box</strong> for a surprise! Drag to rotate • Scroll to zoom ✨
+    </span>
+  </div>
+
+  <!-- Bottom Control Dock -->
+  <footer class="hud-bottom position-fixed bottom-0 start-0 end-0 p-3 d-flex justify-content-center pointer-events-none">
+    <div class="glass-card px-3 py-2 pointer-events-auto d-flex flex-wrap justify-content-center gap-2">
+      <button id="btn-fireworks" class="btn btn-glow-gold rounded-pill px-3 py-2 fw-semibold">
+        <i class="bi bi-stars me-1"></i> Launch Fireworks
+      </button>
+      <button id="btn-dance" class="btn btn-glow-pink rounded-pill px-3 py-2 fw-semibold">
+        <i class="bi bi-music-note-beamed me-1"></i> Dance Party
+      </button>
+      <button id="btn-surprise" class="btn btn-glow-cyan rounded-pill px-3 py-2 fw-semibold">
+        <i class="bi bi-gift-fill me-1"></i> Open Surprise
+      </button>
+      <button id="btn-lanterns" class="btn btn-glass rounded-pill px-3 py-2 fw-semibold">
+        <i class="bi bi-brightness-high-fill me-1 text-warning"></i> Sky Lanterns
+      </button>
+    </div>
+  </footer>
+
+  <!-- Surprise Wish Modal -->
+  <div class="modal fade" id="surpriseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-modal text-center p-4 border-warning border-opacity-50">
+        <div class="modal-body">
+          <div id="surprise-emoji" class="display-1 mb-3 animate-bounce">🎁</div>
+          <h2 id="surprise-title" class="h3 fw-bold text-gold mb-3">Golden Fortune 2027</h2>
+          <p id="surprise-message" class="fs-5 text-light mb-4">
+            May 2027 bring you unexpected breakthroughs, endless laughter, and dreams that turn into reality!
+          </p>
+          <button type="button" class="btn btn-glow-gold rounded-pill px-4" data-bs-dismiss="modal">
+            Yay! Thank You ✨
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personalize / Share Modal -->
+  <div class="modal fade" id="customizeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-modal p-3">
+        <div class="modal-header border-0">
+          <h5 class="modal-title fw-bold text-gold"><i class="bi bi-magic me-2"></i>Personalize Your Wish</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="input-to" class="form-label small text-light-50">Recipient Name (To)</label>
+            <input type="text" class="form-control bg-dark text-light border-secondary" id="input-to" value="{{ recipient }}" placeholder="e.g. Ayesha" />
+          </div>
+          <div class="mb-3">
+            <label for="input-from" class="form-label small text-light-50">Your Name (From)</label>
+            <input type="text" class="form-control bg-dark text-light border-secondary" id="input-from" value="{{ sender }}" placeholder="e.g. Rahim" />
+          </div>
+          <div id="share-link-box" class="d-none mt-3 p-2 rounded bg-dark bg-opacity-75 border border-info border-opacity-50">
+            <small class="text-info d-block mb-1">Shareable Link:</small>
+            <div class="input-group input-group-sm">
+              <input type="text" id="share-url" class="form-control bg-transparent text-light border-0" readonly />
+              <button class="btn btn-outline-info" id="btn-copy-link" type="button">Copy</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-glow-gold rounded-pill px-4" id="btn-apply-names">Apply &amp; Generate Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Sound & 3D Scene Scripts -->
+  <script src="{{ url_for('static', filename='js/sound.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/scene.js') }}"></script>
+</body>
+</html>
