@@ -190,7 +190,7 @@ boat.rotation.y = Math.PI * 0.45;
 
 // Effects
 const fireflies = createFireflies(scene, road, heightFn, lowPower ? 300 : 580);
-const formation = createFireflyFormation(scene, lowPower ? 700 : 1050, recipient);
+const formation = createFireflyFormation(scene, lowPower ? 1500 : 2400, recipient);
 const wishFlies = createWishFlies(scene);
 const fireworks = createFireworks(scene, (p) => {
   sound.boom(p.distanceTo(camera.position));
@@ -202,6 +202,14 @@ const shootingStars = createShootingStars(scene);
 const helicopter = createHelicopter(scene);
 const noteDrop = createNoteDrop(scene, recipient, sender);
 
+// Re-render Bengali canvas textures once Google Fonts finish loading so glyphs stay crisp
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    noteDrop.setNames(recipient, sender);
+    formation.setRecipient(recipient);
+  });
+}
+
 // Place firefly "HAPPY NEW YEAR / 2027 / <RECIPIENT>" formation ahead of u = 0.77
 const formFrame = roadFrame(0.77);
 formation.position.copy(formFrame.pos).addScaledVector(formFrame.tan, 16);
@@ -209,18 +217,17 @@ formation.position.y = ROAD_Y + 3.8;
 formation.lookAt(formFrame.pos.x, formation.position.y, formFrame.pos.z);
 
 function callHelicopterDrop() {
-  const rx = riverX(endFrame.pos.z);
-  const focus = new THREE.Vector3(rx + 6, 0, endFrame.pos.z - 22);
+  const focus = new THREE.Vector3(endFrame.pos.x - 10, 0, endFrame.pos.z - 12);
   sound.helicopterPass();
   helicopter.trigger(focus, (dropPos) => {
-    noteDrop.dropFrom(dropPos, 2);
+    noteDrop.dropFrom(dropPos, 1);
   });
 }
 
 function updatePointScales() {
   const s = window.innerHeight * renderer.getPixelRatio() * 0.55;
   fireflies.material.uniforms.uScale.value = s;
-  formation.material.uniforms.uScale.value = s;
+  formation.setScale(s);
   fireworks.material.uniforms.uScale.value = s;
 }
 applyQualityMode();
@@ -700,15 +707,15 @@ function startFinale() {
   const rx = riverX(f.pos.z);
   const center = new THREE.Vector3(rx - 4, 34, f.pos.z - 52);
 
-  // Move fireflies high over the river to wish HAPPY NEW YEAR 2027 <RECIPIENT>
+  // Move fireflies high over the river directly facing the finale camera
   formation.visible = true;
-  formation.scale.setScalar(1.25);
-  formation.position.set(rx - 2, 17.5, endFrame.pos.z - 28);
+  formation.scale.setScalar(1.05);
+  formation.position.set(rx + 4, 15.5, endFrame.pos.z - 22);
   formation.lookAt(f.pos.x + 6.5, ROAD_Y + 3.2, f.pos.z + 7.5);
   story.formationMorph = 1;
 
-  // Immediate festive shower of personalized Bengali notes + helicopter flyby!
-  noteDrop.shower(new THREE.Vector3(rx + 6, 12, endFrame.pos.z - 18), 16);
+  // Immediate well-spaced shower of large upright Bengali notes + helicopter flyby!
+  noteDrop.shower(new THREE.Vector3(endFrame.pos.x - 8, 9.5, endFrame.pos.z - 10), 10);
   setTimeout(() => {
     if (story.stage === "finale") callHelicopterDrop();
   }, 1200);
@@ -1064,9 +1071,7 @@ function animate() {
   fireflies.material.uniforms.uAmt.value = smoothstep(0.22, 0.7, night);
 
   if (formation.visible) {
-    formation.material.uniforms.uTime.value = t;
-    formation.material.uniforms.uMorph.value = story.formationMorph;
-    formation.material.uniforms.uAmt.value = smoothstep(0.0, 0.2, story.formationMorph);
+    formation.setMorph(story.formationMorph, t);
   }
 
   wishFlies.forEach((wf) => {
@@ -1093,7 +1098,7 @@ function animate() {
   trailFX.update(dt, t, f.pos, story.speed, shouldHum);
   shootingStars.update(dt, f.pos, night);
   helicopter.update(dt, t);
-  noteDrop.update(dt, t);
+  noteDrop.update(dt, t, camera);
 
   sound.setMix({
     night,

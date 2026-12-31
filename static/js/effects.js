@@ -83,7 +83,8 @@ export function createFireflies(scene, road, heightFn, count) {
 /* ------------------------------------------------------------------ */
 /*  FIREFLY FORMATION ("HAPPY NEW YEAR / 2027 / <RECIPIENT>")          */
 /* ------------------------------------------------------------------ */
-export function createFireflyFormation(scene, count = 1050, recipientName = "Friend") {
+export function createFireflyFormation(scene, count = 2400, recipientName = "Friend") {
+  const group = new THREE.Group();
   const rand = mulberry32(5);
   const start = new Float32Array(count * 3);
   const target = new Float32Array(count * 3);
@@ -92,7 +93,7 @@ export function createFireflyFormation(scene, count = 1050, recipientName = "Fri
   for (let i = 0; i < count; i++) {
     start[i * 3] = (rand() - 0.5) * 34;
     start[i * 3 + 1] = rand() * 8 - 1;
-    start[i * 3 + 2] = (rand() - 0.5) * 22;
+    start[i * 3 + 2] = (rand() - 0.5) * 20;
     phase[i] = rand() * 100;
   }
 
@@ -101,14 +102,66 @@ export function createFireflyFormation(scene, count = 1050, recipientName = "Fri
   geo.setAttribute("aTarget", new THREE.BufferAttribute(target, 3));
   geo.setAttribute("aPhase", new THREE.BufferAttribute(phase, 1));
 
+  function buildBannerTexture(name) {
+    const cleanName = (String(name || "Friend").trim() || "Friend").slice(0, 18);
+    const W = 960;
+    const H = 420;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const g = c.getContext("2d");
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+
+    const lines = [
+      { text: "HAPPY NEW YEAR", y: 105, maxFont: 90, color: "#fff3c2", glow: "#ffcf4a", family: "Georgia, serif" },
+      { text: "2027", y: 222, maxFont: 128, color: "#ffffff", glow: "#ffd466", family: "Georgia, serif" },
+      { text: cleanName, y: 338, maxFont: 86, color: "#ffe99e", glow: "#ffbe3b", family: "'Noto Sans Bengali', Georgia, serif" },
+    ];
+
+    for (const line of lines) {
+      let sz = line.maxFont;
+      g.font = `700 ${sz}px ${line.family}`;
+      const w = g.measureText(line.text).width;
+      if (w > 860) {
+        sz = Math.max(32, Math.floor((sz * 860) / w));
+        g.font = `700 ${sz}px ${line.family}`;
+      }
+      g.shadowColor = line.glow;
+      g.shadowBlur = 24;
+      g.fillStyle = line.color;
+      g.fillText(line.text, W / 2, line.y);
+      g.shadowBlur = 8;
+      g.fillText(line.text, W / 2, line.y);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  let bannerTex = buildBannerTexture(recipientName);
+  const bannerMat = new THREE.MeshBasicMaterial({
+    map: bannerTex,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+    side: THREE.DoubleSide,
+  });
+  const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(21, 9.2), bannerMat);
+  bannerMesh.position.set(0, 2.4, -0.15);
+  group.add(bannerMesh);
+
   function fillTargets(name) {
     const cleanName = (String(name || "Friend").trim() || "Friend").slice(0, 18);
     const localRand = mulberry32(99);
     const targets = sampleMultiLineTextPoints(
       [
-        { text: "HAPPY NEW YEAR", y: 110, maxFont: 86, family: "Georgia, serif" },
-        { text: "2027", y: 225, maxFont: 122, family: "Georgia, serif" },
-        { text: cleanName, y: 340, maxFont: 78, family: "'Noto Sans Bengali', Georgia, serif" },
+        { text: "HAPPY NEW YEAR", y: 105, maxFont: 90, family: "Georgia, serif" },
+        { text: "2027", y: 222, maxFont: 128, family: "Georgia, serif" },
+        { text: cleanName, y: 338, maxFont: 86, family: "'Noto Sans Bengali', Georgia, serif" },
       ],
       count,
       localRand
@@ -116,15 +169,22 @@ export function createFireflyFormation(scene, count = 1050, recipientName = "Fri
     for (let i = 0; i < count; i++) {
       target[i * 3] = targets[i][0] * 10.5;
       target[i * 3 + 1] = targets[i][1] * 10.5 + 2.4;
-      target[i * 3 + 2] = (localRand() - 0.5) * 0.38;
+      target[i * 3 + 2] = (localRand() - 0.5) * 0.35;
     }
     geo.attributes.aTarget.needsUpdate = true;
+
+    const old = bannerTex;
+    bannerTex = buildBannerTexture(cleanName);
+    bannerMat.map = bannerTex;
+    bannerMat.needsUpdate = true;
+    old.dispose();
   }
   fillTargets(recipientName);
 
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    fog: false,
     blending: THREE.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uMorph: { value: 0 }, uAmt: { value: 0 }, uScale: { value: 300 } },
     vertexShader: /* glsl */ `
@@ -138,24 +198,39 @@ export function createFireflyFormation(scene, count = 1050, recipientName = "Fri
         vec3 p = mix(position + wander, aTarget + wander*0.03, m);
         vec4 mv = modelViewMatrix * vec4(p,1.0);
         gl_Position = projectionMatrix * mv;
-        float blink = mix(pow(max(sin(uTime*1.8 + aPhase*3.0),0.0),2.0), 0.78 + 0.22*sin(uTime*3.0+aPhase), m);
+        float blink = mix(pow(max(sin(uTime*1.8 + aPhase*3.0),0.0),2.0), 0.85 + 0.15*sin(uTime*3.2+aPhase), m);
         vA = blink * uAmt;
-        gl_PointSize = 0.3 * uScale / -mv.z * (0.72 + blink*0.5);
+        gl_PointSize = 0.65 * uScale / -mv.z * (0.78 + blink*0.42);
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
       void main(){
         float d = length(gl_PointCoord-0.5);
         float a = smoothstep(0.5,0.0,d); a*=a;
-        gl_FragColor = vec4(vec3(1.0,0.92,0.48)*(a+smoothstep(0.1,0.0,d)*2.0), a*vA);
+        gl_FragColor = vec4(vec3(1.0,0.93,0.52)*(a*1.3+smoothstep(0.16,0.0,d)*2.2), min(1.0, a*vA*1.35));
       }`,
   });
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
-  pts.visible = false;
-  pts.setRecipient = fillTargets;
-  scene.add(pts);
-  return pts;
+  group.add(pts);
+
+  group.visible = false;
+  group.setRecipient = fillTargets;
+  group.setScale = (scale) => {
+    mat.uniforms.uScale.value = scale;
+  };
+  group.setMorph = (morph, time) => {
+    const m = Math.max(0, Math.min(1, morph));
+    mat.uniforms.uTime.value = time;
+    mat.uniforms.uMorph.value = m;
+    mat.uniforms.uAmt.value = Math.max(0, Math.min(1, m / 0.2));
+    // Smoothly illuminate the razor-sharp glowing text banner as fireflies converge
+    const bannerT = Math.max(0, Math.min(1, (m - 0.45) / 0.55));
+    bannerMat.opacity = bannerT * bannerT * (3 - 2 * bannerT) * 0.95;
+  };
+
+  scene.add(group);
+  return group;
 }
 
 /* ------------------------------------------------------------------ */
@@ -610,58 +685,60 @@ export function createShootingStars(scene) {
 /*  FALLING PERSONALIZED BENGALI NOTES & "HAPPY NEW YEAR" CARDS        */
 /* ------------------------------------------------------------------ */
 export function createNoteDrop(scene, recipientName = "Friend", senderName = "Someone Special") {
-  const POOL = 44;
+  const POOL = 28;
   const THEMES = [
-    { bg: "#101a38", border: "#f5d48a", fg: "#ffe8ad", sub: "#f5b8c8" },
-    { bg: "#fff8e8", border: "#c9922c", fg: "#2a1606", sub: "#8c2b3c" },
-    { bg: "#3a0e22", border: "#f5d48a", fg: "#ffe6aa", sub: "#ffd1df" },
-    { bg: "#0f2c2a", border: "#e8c474", fg: "#fff0bf", sub: "#9bf0df" },
+    { bg: "#0d1633", border: "#ffd97d", fg: "#fff2c6", sub: "#ffb8cc" },
+    { bg: "#fff9ec", border: "#c78b20", fg: "#1c0e03", sub: "#8f1d32" },
+    { bg: "#3b0c22", border: "#ffd97d", fg: "#fff0c2", sub: "#ffd4e3" },
+    { bg: "#0c2b29", border: "#f5d48a", fg: "#fff6d6", sub: "#9efae8" },
   ];
 
   function drawCard(line1, line2, theme) {
+    const W = 768;
+    const H = 384;
     const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 256;
+    c.width = W;
+    c.height = H;
     const g = c.getContext("2d");
 
-    // Card background
+    // Crisp card background + high-contrast ornate double border
     g.fillStyle = theme.bg;
-    g.fillRect(0, 0, 512, 256);
+    g.fillRect(0, 0, W, H);
 
-    // Ornate double gold border
     g.strokeStyle = theme.border;
-    g.lineWidth = 8;
-    g.strokeRect(12, 12, 488, 232);
-    g.lineWidth = 2;
-    g.strokeRect(24, 24, 464, 208);
+    g.lineWidth = 14;
+    g.strokeRect(14, 14, W - 28, H - 28);
+    g.lineWidth = 3;
+    g.strokeRect(32, 32, W - 64, H - 64);
 
     // Corner sparkles
     g.fillStyle = theme.border;
-    g.font = "28px Georgia, serif";
+    g.font = "36px Georgia, serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("✦", 44, 44);
-    g.fillText("✦", 468, 44);
-    g.fillText("✦", 44, 212);
-    g.fillText("✦", 468, 212);
+    g.fillText("✦", 62, 62);
+    g.fillText("✦", W - 62, 62);
+    g.fillText("✦", 62, H - 62);
+    g.fillText("✦", W - 62, H - 62);
 
-    // Auto-fit helper
+    // Auto-fit crisp bold typography
     const drawFit = (text, y, maxFont, color, family) => {
       let sz = maxFont;
       g.font = `700 ${sz}px ${family}`;
-      while (sz > 22 && g.measureText(text).width > 420) {
+      while (sz > 30 && g.measureText(text).width > W - 110) {
         sz -= 2;
         g.font = `700 ${sz}px ${family}`;
       }
       g.fillStyle = color;
-      g.fillText(text, 256, y);
+      g.fillText(text, W / 2, y);
     };
 
-    drawFit(line1, 102, 44, theme.fg, "'Noto Sans Bengali', Georgia, serif");
-    drawFit(line2, 166, 36, theme.sub, "'Noto Sans Bengali', Georgia, serif");
+    drawFit(line1, 148, 62, theme.fg, "'Noto Sans Bengali', Georgia, serif");
+    drawFit(line2, 248, 52, theme.sub, "'Noto Sans Bengali', Georgia, serif");
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     return tex;
   }
 
@@ -682,7 +759,7 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
   }
 
   let textures = buildTextures(recipientName, senderName);
-  const geo = new THREE.PlaneGeometry(1.75, 0.92);
+  const geo = new THREE.PlaneGeometry(3.8, 1.95);
   const pool = [];
   let cursor = 0;
   let activeCount = 0;
@@ -693,6 +770,7 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 1,
+      fog: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.visible = false;
@@ -704,47 +782,40 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
       vy: 0,
       vz: 0,
       phase: Math.random() * 10,
-      rx: 0,
-      ry: 0,
-      rz: 0,
     });
   }
 
-  function spawnOne(x, y, z, vxSpread = 2.6, vyMin = -1.35, vyMax = -2.1) {
+  function spawnOne(x, y, z, vxSpread = 1.6, vyMin = -0.85, vyMax = -1.25) {
     const n = pool[cursor++ % POOL];
     if (!n.active) activeCount++;
     n.active = true;
     n.mesh.visible = true;
     n.mesh.position.set(x, y, z);
-    n.mesh.rotation.set(Math.random() * 1.4, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.8);
     n.mesh.material.opacity = 1;
     n.vx = (Math.random() - 0.5) * vxSpread;
     n.vy = vyMin + Math.random() * (vyMax - vyMin);
     n.vz = (Math.random() - 0.5) * vxSpread;
-    n.rx = (Math.random() - 0.5) * 1.4;
-    n.ry = (Math.random() - 0.5) * 1.2;
-    n.rz = (Math.random() - 0.5) * 1.1;
   }
 
-  function dropFrom(worldPos, count = 2) {
+  function dropFrom(worldPos, count = 1) {
     for (let i = 0; i < count; i++) {
       spawnOne(
-        worldPos.x + (Math.random() - 0.5) * 2.2,
-        worldPos.y + (Math.random() - 0.5) * 0.8,
-        worldPos.z + (Math.random() - 0.5) * 2.2
+        worldPos.x + (Math.random() - 0.5) * 2.4,
+        worldPos.y + (Math.random() - 0.5) * 0.6,
+        worldPos.z + (Math.random() - 0.5) * 2.4
       );
     }
   }
 
-  function shower(centerPos, count = 16) {
+  function shower(centerPos, count = 10) {
     for (let i = 0; i < count; i++) {
       spawnOne(
-        centerPos.x + (Math.random() - 0.5) * 20,
-        centerPos.y + 4 + Math.random() * 10,
-        centerPos.z + (Math.random() - 0.5) * 14,
-        1.8,
-        -1.2,
-        -1.9
+        centerPos.x + (Math.random() - 0.5) * 22,
+        centerPos.y + (Math.random() - 0.5) * 8,
+        centerPos.z + (Math.random() - 0.5) * 10,
+        1.1,
+        -0.8,
+        -1.2
       );
     }
   }
@@ -759,22 +830,26 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
     old.forEach((tex) => tex.dispose());
   }
 
-  function update(dt, time) {
+  function update(dt, time, camera) {
     if (activeCount === 0) return;
     let rem = 0;
     for (let i = 0; i < POOL; i++) {
       const n = pool[i];
       if (!n.active) continue;
       const p = n.mesh.position;
-      p.x += (n.vx + Math.sin(time * 2.4 + n.phase) * 1.15) * dt;
+      p.x += (n.vx + Math.sin(time * 1.9 + n.phase) * 0.75) * dt;
       p.y += n.vy * dt;
-      p.z += (n.vz + Math.cos(time * 2.1 + n.phase) * 0.9) * dt;
-      n.mesh.rotation.x += n.rx * dt;
-      n.mesh.rotation.y += n.ry * dt;
-      n.mesh.rotation.z += n.rz * dt;
+      p.z += (n.vz + Math.cos(time * 1.6 + n.phase) * 0.55) * dt;
 
-      if (p.y < 1.2) {
-        n.mesh.material.opacity = Math.max(0, p.y / 1.2);
+      // Always keep cards upright & cleanly facing the camera with gentle paper sway!
+      if (camera) {
+        n.mesh.quaternion.copy(camera.quaternion);
+      }
+      n.mesh.rotateZ(Math.sin(time * 1.8 + n.phase) * 0.22);
+      n.mesh.rotateX(Math.sin(time * 1.3 + n.phase) * 0.12);
+
+      if (p.y < 1.6) {
+        n.mesh.material.opacity = Math.max(0, p.y / 1.6);
       }
       if (p.y <= 0.05) {
         n.active = false;

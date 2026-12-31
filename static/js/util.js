@@ -91,6 +91,9 @@ export function sampleMultiLineTextPoints(lines, count, rand) {
   c.height = H;
   const g = c.getContext("2d");
   g.fillStyle = "#fff";
+  g.strokeStyle = "#fff";
+  g.lineWidth = 4;
+  g.lineJoin = "round";
   g.textAlign = "center";
   g.textBaseline = "middle";
 
@@ -106,13 +109,14 @@ export function sampleMultiLineTextPoints(lines, count, rand) {
       size = Math.max(30, Math.floor((size * maxW) / w));
       g.font = `700 ${size}px ${family}`;
     }
+    g.strokeText(txt, W / 2, line.y);
     g.fillText(txt, W / 2, line.y);
   }
 
   const data = g.getImageData(0, 0, W, H).data;
   const pts = [];
-  for (let y = 0; y < H; y += 3) {
-    for (let x = 0; x < W; x += 3) {
+  for (let y = 0; y < H; y += 2) {
+    for (let x = 0; x < W; x += 2) {
       if (data[(y * W + x) * 4 + 3] > 120) {
         pts.push([(x - W / 2) / (W / 2), -(y - H / 2) / (W / 2)]);
       }

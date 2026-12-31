@@ -1624,15 +1624,15 @@ export function createHelicopter(scene) {
     st.onDropTick = onDropTick || null;
     g.visible = true;
 
-    // Sweeping flyby arc directly across the midnight river sky in front of the viewer
+    // Closer flyby arc right across the midnight sky so notes & chopper look large and crisp!
     const cx = focusPos.x;
     const cz = focusPos.z;
     st.curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(cx - 38, 17.5, cz - 14),
-      new THREE.Vector3(cx - 16, 15.2, cz - 2),
-      new THREE.Vector3(cx + 2, 14.0, cz + 4),
-      new THREE.Vector3(cx + 20, 15.0, cz + 1),
-      new THREE.Vector3(cx + 42, 18.2, cz - 12),
+      new THREE.Vector3(cx - 28, 14.8, cz - 2),
+      new THREE.Vector3(cx - 12, 13.0, cz + 6),
+      new THREE.Vector3(cx + 2, 12.2, cz + 10),
+      new THREE.Vector3(cx + 16, 13.2, cz + 6),
+      new THREE.Vector3(cx + 30, 15.0, cz - 2),
     ]);
   }
 
@@ -1665,12 +1665,12 @@ export function createHelicopter(scene) {
     const bank = (_dir.x * _ahead.z - _dir.z * _ahead.x) * 2.5;
     g.rotation.x = clamp(bank, -0.35, 0.35);
 
-    // Drop personalized Bengali notes across the middle 80% of the flyby
+    // Space out big readable note drops every 0.38s
     if (st.onDropTick && st.t > 0.1 && st.t < 0.9) {
       st.dropTimer -= dt;
       if (st.dropTimer <= 0) {
-        st.dropTimer = 0.2;
-        _dropPos.set(_pos.x, _pos.y - 1.1, _pos.z);
+        st.dropTimer = 0.38;
+        _dropPos.set(_pos.x, _pos.y - 1.2, _pos.z);
         st.onDropTick(_dropPos);
       }
     }
