@@ -81,3 +81,46 @@ export function sampleTextPoints(text, count, rand, font = "bold 150px Georgia, 
   for (let i = 0; i < count; i++) out.push(pts[Math.floor(rand() * pts.length)] || [0, 0]);
   return out;
 }
+
+// Sample pixel points from multi-line canvas text (auto-scales each line to fit)
+export function sampleMultiLineTextPoints(lines, count, rand) {
+  const W = 960;
+  const H = 420;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+
+  for (const line of lines) {
+    const txt = String(line.text || "").trim();
+    if (!txt) continue;
+    let size = line.maxFont || 86;
+    const family = line.family || "'Noto Sans Bengali', Georgia, serif";
+    g.font = `700 ${size}px ${family}`;
+    const maxW = 860;
+    let w = g.measureText(txt).width;
+    if (w > maxW) {
+      size = Math.max(30, Math.floor((size * maxW) / w));
+      g.font = `700 ${size}px ${family}`;
+    }
+    g.fillText(txt, W / 2, line.y);
+  }
+
+  const data = g.getImageData(0, 0, W, H).data;
+  const pts = [];
+  for (let y = 0; y < H; y += 3) {
+    for (let x = 0; x < W; x += 3) {
+      if (data[(y * W + x) * 4 + 3] > 120) {
+        pts.push([(x - W / 2) / (W / 2), -(y - H / 2) / (W / 2)]);
+      }
+    }
+  }
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.push(pts[Math.floor(rand() * pts.length)] || [0, 0]);
+  }
+  return out;
+}

@@ -21,6 +21,7 @@ import {
   createBoat,
   createFireFalcon,
   createUnicorn,
+  createHelicopter,
 } from "./actors.js";
 import {
   createFireflies,
@@ -31,6 +32,7 @@ import {
   createRiverLamps,
   createTrailFX,
   createShootingStars,
+  createNoteDrop,
 } from "./effects.js";
 import { Soundscape } from "./sound.js";
 
@@ -188,7 +190,7 @@ boat.rotation.y = Math.PI * 0.45;
 
 // Effects
 const fireflies = createFireflies(scene, road, heightFn, lowPower ? 300 : 580);
-const formation = createFireflyFormation(scene, lowPower ? 450 : 750);
+const formation = createFireflyFormation(scene, lowPower ? 700 : 1050, recipient);
 const wishFlies = createWishFlies(scene);
 const fireworks = createFireworks(scene, (p) => {
   sound.boom(p.distanceTo(camera.position));
@@ -197,12 +199,23 @@ const lanterns = createSkyLanterns(scene);
 const riverLamps = createRiverLamps(scene);
 const trailFX = createTrailFX(scene);
 const shootingStars = createShootingStars(scene);
+const helicopter = createHelicopter(scene);
+const noteDrop = createNoteDrop(scene, recipient, sender);
 
-// Place firefly "2027" formation ahead of u = 0.77
+// Place firefly "HAPPY NEW YEAR / 2027 / <RECIPIENT>" formation ahead of u = 0.77
 const formFrame = roadFrame(0.77);
-formation.position.copy(formFrame.pos).addScaledVector(formFrame.tan, 12);
-formation.position.y = ROAD_Y + 1.8;
+formation.position.copy(formFrame.pos).addScaledVector(formFrame.tan, 16);
+formation.position.y = ROAD_Y + 3.8;
 formation.lookAt(formFrame.pos.x, formation.position.y, formFrame.pos.z);
+
+function callHelicopterDrop() {
+  const rx = riverX(endFrame.pos.z);
+  const focus = new THREE.Vector3(rx + 6, 0, endFrame.pos.z - 22);
+  sound.helicopterPass();
+  helicopter.trigger(focus, (dropPos) => {
+    noteDrop.dropFrom(dropPos, 2);
+  });
+}
 
 function updatePointScales() {
   const s = window.innerHeight * renderer.getPixelRatio() * 0.55;
@@ -364,6 +377,7 @@ const story = {
   formationMorph: 0,
   countdownVal: 6,
   fwTimer: 0,
+  heliTimer: 16,
   freeSky: false,
   wishFetched: false,
   waveTimer: 0,
@@ -590,8 +604,8 @@ function catchWishFly(wf) {
     story.stageTime = 0;
     speakScene(
       "09_formation",
-      "বাহ! জোনাকিরা মিলে আকাশে ২০২৭ লিখছে! চলো, ঘাট আর বেশি দূরে নয়!",
-      "Look! The fireflies are spelling 2027 in the dark!"
+      "বাহ! জোনাকিরা মিলে আকাশে হ্যাপি নিউ ইয়ার ২০২৭ লিখছে! চলো, ঘাট আর বেশি দূরে নয়!",
+      `Look! The fireflies are wishing Happy New Year 2027, ${recipient}!`
     );
   }
 }
@@ -677,12 +691,28 @@ function startFinale() {
   story.stage = "finale";
   story.stageTime = 0;
   story.fwTimer = 0;
+  story.heliTimer = 16;
   story.waveTimer = 5.0;
   completeQuest("midnight");
   countdownEl.innerHTML = "";
 
   const f = roadFrame(0.995);
-  const center = new THREE.Vector3(riverX(f.pos.z) - 4, 34, f.pos.z - 52);
+  const rx = riverX(f.pos.z);
+  const center = new THREE.Vector3(rx - 4, 34, f.pos.z - 52);
+
+  // Move fireflies high over the river to wish HAPPY NEW YEAR 2027 <RECIPIENT>
+  formation.visible = true;
+  formation.scale.setScalar(1.25);
+  formation.position.set(rx - 2, 17.5, endFrame.pos.z - 28);
+  formation.lookAt(f.pos.x + 6.5, ROAD_Y + 3.2, f.pos.z + 7.5);
+  story.formationMorph = 1;
+
+  // Immediate festive shower of personalized Bengali notes + helicopter flyby!
+  noteDrop.shower(new THREE.Vector3(rx + 6, 12, endFrame.pos.z - 18), 16);
+  setTimeout(() => {
+    if (story.stage === "finale") callHelicopterDrop();
+  }, 1200);
+
   sound.launch();
   fireworks.launch(new THREE.Vector3(center.x, 1, center.z), center, "text", "2027");
   setTimeout(() => launchShowBurst("willow"), 450);
@@ -692,12 +722,12 @@ function startFinale() {
   speakScene(
     "12_midnight",
     "শুভ নববর্ষ ২০২৭! তোমার জীবন আলো, ভালোবাসা আর আনন্দে ভরে উঠুক!",
-    "Happy New Year 2027! May your life shine with light, love, and joy!"
+    `Happy New Year 2027, ${recipient}! May your life shine with light, love, and joy!`
   );
 
   setTimeout(() => {
     if (story.stage === "finale") finaleEl.classList.add("show");
-  }, 3000);
+  }, 3200);
 }
 
 /* ------------------------------------------------------------------ */
@@ -800,12 +830,25 @@ document.getElementById("btn-make-link").addEventListener("click", () => {
   recipient = toVal;
   sender = fromVal;
   syncNames();
+  noteDrop.setNames(recipient, sender);
+  formation.setRecipient(recipient);
   const url = new URL(window.location.href);
   url.searchParams.set("to", recipient);
   url.searchParams.set("from", sender);
   document.getElementById("share-url").value = url.toString();
   document.getElementById("share-box").classList.remove("d-none");
+  if (story.stage === "finale") {
+    callHelicopterDrop();
+  }
 });
+
+const btnHeli = document.getElementById("btn-heli");
+if (btnHeli) {
+  btnHeli.addEventListener("click", (e) => {
+    e.stopPropagation();
+    callHelicopterDrop();
+  });
+}
 
 document.getElementById("btn-copy").addEventListener("click", () => {
   const el = document.getElementById("share-url");
@@ -938,6 +981,11 @@ function animate() {
         const types = ["peony", "willow", "ring", "heart"];
         launchShowBurst(types[Math.floor(Math.random() * types.length)]);
       }
+      story.heliTimer -= dt;
+      if (story.heliTimer <= 0) {
+        story.heliTimer = 16;
+        if (!helicopter.state.active) callHelicopterDrop();
+      }
     }
   } else {
     story.targetSpeed = 0;
@@ -1044,6 +1092,8 @@ function animate() {
   riverLamps.update(dt, t);
   trailFX.update(dt, t, f.pos, story.speed, shouldHum);
   shootingStars.update(dt, f.pos, night);
+  helicopter.update(dt, t);
+  noteDrop.update(dt, t);
 
   sound.setMix({
     night,

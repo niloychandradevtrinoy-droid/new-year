@@ -290,11 +290,19 @@ body.free .hud-top { top: 26px; }
 .sky-hint {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 12;
   font-family: var(--bn); font-size: .88rem;
-  padding: .48rem 1.1rem; border-radius: 999px;
+  padding: .48rem 1.05rem; border-radius: 999px;
   background: var(--panel-strong); border: 1px solid var(--line-gold);
   opacity: 0; transition: opacity .6s; pointer-events: none;
+  max-width: 94vw;
 }
-.sky-hint.show { opacity: 1; }
+.sky-hint.show { opacity: 1; pointer-events: auto; }
+.btn-heli {
+  background: linear-gradient(135deg, #f5d48a, #d89f48);
+  color: #1a1103; border: 0; border-radius: 999px;
+  padding: .28rem .85rem; font-family: var(--bn); font-size: .8rem; font-weight: 700;
+  white-space: nowrap;
+}
+.btn-heli:hover { background: #ffe5a3; color: #1a1103; }
 
 /* ---------- modal ---------- */
 .glass-modal {

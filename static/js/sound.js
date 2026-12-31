@@ -672,4 +672,39 @@ export class Soundscape {
       delayStep: 0.065,
     });
   }
+
+  /* ---- Soft helicopter rotor pass ("thup-thup-thup" lowpass swell) ---- */
+  helicopterPass() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this._noise(3, true);
+    src.loop = true;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 240;
+
+    const chop = ctx.createGain();
+    chop.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.type = "triangle";
+    lfo.frequency.value = 11;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 0.48;
+    lfo.connect(lfoG).connect(chop.gain);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.11, t + 4.2);
+    env.gain.setValueAtTime(0.11, t + 6.2);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 10.6);
+
+    src.connect(lp).connect(chop).connect(env).connect(this.master);
+    src.start(t);
+    lfo.start(t);
+    src.stop(t + 10.8);
+    lfo.stop(t + 10.8);
+  }
 }

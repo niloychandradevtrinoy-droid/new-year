@@ -1475,3 +1475,206 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
 
   return { group: g, trigger, update, state: st };
 }
+
+
+/* ------------------------------------------------------------------ */
+/*  CELEBRATION HELICOPTER (drops personalized Bengali New Year notes) */
+/* ------------------------------------------------------------------ */
+export function createHelicopter(scene) {
+  const g = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x16213e,
+    emissive: 0x0b1124,
+    emissiveIntensity: 0.45,
+    metalness: 0.55,
+    roughness: 0.35,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xf0c97a,
+    emissive: 0x8a6420,
+    emissiveIntensity: 0.55,
+    metalness: 0.75,
+    roughness: 0.25,
+  });
+  const glassMat = new THREE.MeshBasicMaterial({
+    color: 0xffd27d,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const darkMat = new THREE.MeshBasicMaterial({ color: 0x0f1422 });
+
+  // Sleek fuselage (+x = forward)
+  const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.72, 1.9, 6, 12), bodyMat);
+  hull.rotation.z = Math.PI / 2;
+  hull.scale.set(0.88, 1.0, 0.92);
+  g.add(hull);
+
+  // Gold belly stripe
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.38), goldMat);
+  stripe.position.set(-0.05, -0.1, 0);
+  g.add(stripe);
+
+  // Glowing amber cockpit glass canopy
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10, 0, Math.PI), glassMat);
+  canopy.rotation.y = Math.PI / 2;
+  canopy.position.set(1.05, 0.12, 0);
+  canopy.scale.set(0.92, 0.78, 1.08);
+  g.add(canopy);
+
+  // Tapered tail boom
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 3.1, 8), bodyMat);
+  boom.rotation.z = Math.PI / 2;
+  boom.position.set(-2.55, 0.18, 0);
+  g.add(boom);
+
+  // Vertical stabilizer fin + horizontal tailplane
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.1), goldMat);
+  fin.position.set(-4.0, 0.55, 0);
+  fin.rotation.z = 0.25;
+  g.add(fin);
+  const hTail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 1.2), bodyMat);
+  hTail.position.set(-3.3, 0.2, 0);
+  g.add(hTail);
+
+  // Twin landing skids + struts
+  [-0.65, 0.65].forEach((z) => {
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 6), goldMat);
+    skid.rotation.z = Math.PI / 2;
+    skid.position.set(0.05, -0.98, z);
+    g.add(skid);
+    [-0.65, 0.7].forEach((x) => {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 5), darkMat);
+      strut.position.set(x, -0.68, z * 0.85);
+      strut.rotation.x = z > 0 ? -0.3 : 0.3;
+      g.add(strut);
+    });
+  });
+
+  // Main rotor mast + 4 spinning blades + translucent blur disc
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 8), darkMat);
+  mast.position.set(0, 0.88, 0);
+  g.add(mast);
+
+  const mainRotor = new THREE.Group();
+  mainRotor.position.set(0, 1.15, 0);
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.03, 0.18), goldMat);
+    blade.rotation.y = (i * Math.PI) / 2;
+    blade.position.set(Math.cos((i * Math.PI) / 2) * 1.7, 0, -Math.sin((i * Math.PI) / 2) * 1.7);
+    mainRotor.add(blade);
+  }
+  const blurDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(3.45, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffe4a8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+  );
+  blurDisc.rotation.x = -Math.PI / 2;
+  mainRotor.add(blurDisc);
+  g.add(mainRotor);
+
+  // Spinning tail rotor
+  const tailRotor = new THREE.Group();
+  tailRotor.position.set(-4.05, 0.65, 0.18);
+  for (let i = 0; i < 2; i++) {
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.03), goldMat);
+    tb.rotation.z = (i * Math.PI) / 2;
+    tailRotor.add(tb);
+  }
+  g.add(tailRotor);
+
+  // Blinking red/green navigation strobes (MeshBasicMaterial — 0 light cost!)
+  const redStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3b52 }));
+  redStrobe.position.set(-4.0, 1.12, 0);
+  const greenStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: 0x38ff8c }));
+  greenStrobe.position.set(0.3, -0.32, 0.72);
+  const leftStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3b52 }));
+  leftStrobe.position.set(0.3, -0.32, -0.72);
+  g.add(redStrobe, greenStrobe, leftStrobe);
+
+  // Translucent downward searchlight beam cone (additive, 0 GPU light cost!)
+  const beamGeo = new THREE.ConeGeometry(4.2, 16, 16, 1, true);
+  beamGeo.translate(0, -8, 0);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0c4,
+    transparent: true,
+    opacity: 0.12,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(1.0, -0.45, 0);
+  beam.rotation.z = 0.25;
+  g.add(beam);
+
+  g.visible = false;
+  g.scale.setScalar(1.2);
+  scene.add(g);
+
+  const st = { active: false, t: 0, curve: null, dropTimer: 0, onDropTick: null };
+  const _pos = new THREE.Vector3();
+  const _dir = new THREE.Vector3();
+  const _ahead = new THREE.Vector3();
+  const _dropPos = new THREE.Vector3();
+
+  function trigger(focusPos, onDropTick) {
+    st.active = true;
+    st.t = 0;
+    st.dropTimer = 0;
+    st.onDropTick = onDropTick || null;
+    g.visible = true;
+
+    // Sweeping flyby arc directly across the midnight river sky in front of the viewer
+    const cx = focusPos.x;
+    const cz = focusPos.z;
+    st.curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cx - 38, 17.5, cz - 14),
+      new THREE.Vector3(cx - 16, 15.2, cz - 2),
+      new THREE.Vector3(cx + 2, 14.0, cz + 4),
+      new THREE.Vector3(cx + 20, 15.0, cz + 1),
+      new THREE.Vector3(cx + 42, 18.2, cz - 12),
+    ]);
+  }
+
+  function update(dt, time) {
+    if (!st.active || !st.curve) return;
+
+    mainRotor.rotation.y += dt * 32;
+    tailRotor.rotation.z += dt * 42;
+
+    const blink = Math.sin(time * 10) > 0.2;
+    redStrobe.visible = blink;
+    greenStrobe.visible = true;
+    leftStrobe.visible = true;
+    beamMat.opacity = 0.1 + Math.sin(time * 4) * 0.025;
+
+    st.t += dt / 11.0;
+    if (st.t >= 1) {
+      st.active = false;
+      g.visible = false;
+      return;
+    }
+
+    st.curve.getPointAt(st.t, _pos);
+    st.curve.getTangentAt(st.t, _dir).normalize();
+    st.curve.getTangentAt(Math.min(1, st.t + 0.04), _ahead).normalize();
+
+    g.position.copy(_pos);
+    g.rotation.y = Math.atan2(-_dir.z, _dir.x);
+    g.rotation.z = -0.14; // slight nose-down forward flight pitch
+    const bank = (_dir.x * _ahead.z - _dir.z * _ahead.x) * 2.5;
+    g.rotation.x = clamp(bank, -0.35, 0.35);
+
+    // Drop personalized Bengali notes across the middle 80% of the flyby
+    if (st.onDropTick && st.t > 0.1 && st.t < 0.9) {
+      st.dropTimer -= dt;
+      if (st.dropTimer <= 0) {
+        st.dropTimer = 0.2;
+        _dropPos.set(_pos.x, _pos.y - 1.1, _pos.z);
+        st.onDropTick(_dropPos);
+      }
+    }
+  }
+
+  return { group: g, trigger, update, state: st };
+}
