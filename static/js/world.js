@@ -358,14 +358,14 @@ export function createSky(scene) {
         float tw = 0.6 + 0.4*sin(time*2.0 + s*90.0);
         float star = step(0.9978, s) * tw * smoothstep(0.02, 0.35, h);
         col += vec3(0.9,0.95,1.0) * star * starsAmt * 1.6;
-        // sunlit evening clouds above the horizon
+        // moonlit night clouds above the horizon
         float ch = max(h, 0.02);
         vec2 cuv = d.xz / (ch + 0.16) * 1.45 + vec2(time * 0.008, -time * 0.005);
         float c1 = sin(cuv.x * 1.7 + cos(cuv.y * 1.3)) * 0.5 + 0.5;
         float c2 = sin(cuv.x * 3.8 - cuv.y * 2.9 + 1.2) * 0.5 + 0.5;
         float cloud = smoothstep(0.56, 0.88, c1 * 0.65 + c2 * 0.35) * smoothstep(0.03, 0.16, h) * smoothstep(0.68, 0.18, h);
         vec3 cloudBase = mix(topColor * 0.9, horizonColor * 1.15, 0.65);
-        vec3 cloudRim = mix(horizonColor, sunColor, 0.55) * (0.45 + 0.55 * pow(sd, 3.0));
+        vec3 cloudRim = mix(horizonColor, vec3(0.75, 0.86, 1.0), 0.55) * (0.35 + 0.65 * pow(md, 4.0));
         vec3 cloudCol = mix(cloudBase, cloudRim, 0.35 + 0.45 * c2);
         col = mix(col, cloudCol, cloud * 0.52);
         // milky haze + magical emerald/violet aurora ribbons at dusk/night
@@ -874,14 +874,12 @@ export function createVillage(scene, road, heightFn) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  LIGHTING + SHONDHA EVENING TWILIGHT THEME (সন্ধ্যার থিম)           */
+/*  LIGHTING + MOONLIT STARRY NIGHT THEME (রাতের থিম)                  */
 /* ------------------------------------------------------------------ */
 const KEYS = [
-  { p: 0.0,  elev: 6.0,  az: -20, top: 0x3b4d8a, hor: 0xff9a52, fog: 0xd47d54, key: 0xffad66, keyI: 2.5,  hemi: 0.85, stars: 0.08, moon: 0.2,  sunAmt: 1.0,  exp: 1.0,  fogD: 0.0095 },
-  { p: 0.25, elev: 1.5,  az: -15, top: 0x2c2b66, hor: 0xf4684e, fog: 0x9e4b52, key: 0xff8a58, keyI: 1.85, hemi: 0.68, stars: 0.3,  moon: 0.45, sunAmt: 0.9,  exp: 1.02, fogD: 0.010 },
-  { p: 0.5,  elev: -1.8, az: -10, top: 0x1e1d52, hor: 0xb8476e, fog: 0x5c3054, key: 0xf09278, keyI: 1.25, hemi: 0.56, stars: 0.7,  moon: 0.8,  sunAmt: 0.55, exp: 1.06, fogD: 0.0105 },
-  { p: 0.78, elev: -4.0, az: -4,  top: 0x161846, hor: 0x7d3560, fog: 0x3b2349, key: 0xdba2b8, keyI: 1.0,  hemi: 0.48, stars: 0.95, moon: 1.0,  sunAmt: 0.28, exp: 1.08, fogD: 0.010 },
-  { p: 1.0,  elev: -5.5, az: 0,   top: 0x13163e, hor: 0x6b2f5a, fog: 0x301e42, key: 0xe6b4c8, keyI: 0.95, hemi: 0.46, stars: 1.0,  moon: 1.0,  sunAmt: 0.18, exp: 1.1,  fogD: 0.0095 },
+  { p: 0.0,  elev: -10, az: -15, top: 0x0b1230, hor: 0x202c5c, fog: 0x162044, key: 0xaec4ff, keyI: 1.05, hemi: 0.45, stars: 0.85, moon: 0.9, sunAmt: 0, exp: 1.08, fogD: 0.0095 },
+  { p: 0.45, elev: -15, az: -5,  top: 0x070d26, hor: 0x1a2654, fog: 0x121b3b, key: 0xb4cbff, keyI: 1.0,  hemi: 0.42, stars: 1.0,  moon: 1.0, sunAmt: 0, exp: 1.1,  fogD: 0.0098 },
+  { p: 1.0,  elev: -20, az: 0,   top: 0x05091c, hor: 0x16224c, fog: 0x0e1633, key: 0xc2d6ff, keyI: 1.05, hemi: 0.42, stars: 1.0,  moon: 1.0, sunAmt: 0, exp: 1.12, fogD: 0.009 },
 ];
 
 export function createLighting(scene) {
@@ -914,9 +912,9 @@ export function createLighting(scene) {
   const tmpFog = new THREE.Color();
   const tmpKey = new THREE.Color();
   const tmpWhite = new THREE.Color(0xffffff);
-  const tmpGround = new THREE.Color(0x36241a).multiplyScalar(0.65);
-  const tmpWaterDay = new THREE.Color(0x1f1d28);
-  const tmpWaterNight = new THREE.Color(0x16132c);
+  const tmpGround = new THREE.Color(0x1b2030);
+  const tmpWaterDay = new THREE.Color(0x071226);
+  const tmpWaterNight = new THREE.Color(0x050c1d);
   const tmpSunUpVec = new THREE.Vector3();
   const state = { sunDir: new THREE.Vector3(), keyDir: new THREE.Vector3(), night: 0 };
   const sampleOut = {

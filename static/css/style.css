@@ -1,12 +1,12 @@
 :root {
-  --gold: #ffd480;
-  --gold-bright: #ffecb8;
-  --rose: #f08ca0;
-  --ink: #140f24;
-  --panel: rgba(34, 18, 44, 0.72);
-  --panel-strong: rgba(24, 13, 34, 0.88);
-  --line: rgba(255, 224, 196, 0.18);
-  --line-gold: rgba(255, 212, 128, 0.42);
+  --gold: #f5d48a;
+  --gold-bright: #ffefc4;
+  --rose: #8bb4ff;
+  --ink: #05091a;
+  --panel: rgba(10, 18, 42, 0.76);
+  --panel-strong: rgba(8, 14, 34, 0.9);
+  --line: rgba(190, 212, 255, 0.18);
+  --line-gold: rgba(245, 212, 138, 0.42);
   --serif: "Cormorant Garamond", Georgia, serif;
   --bn: "Noto Sans Bengali", "Hind Siliguri", sans-serif;
 }
@@ -34,16 +34,16 @@ html, body {
 }
 #canvas-container canvas { display: block; width: 100%; height: 100%; }
 
-/* ---------- Shondha intro ---------- */
+/* ---------- Moonlit night intro ---------- */
 #intro {
   position: fixed;
   inset: 0;
   z-index: 30;
   padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   background:
-    radial-gradient(ellipse at 50% 95%, rgba(244, 112, 74, .42), transparent 58%),
-    radial-gradient(ellipse at 50% 10%, rgba(44, 34, 96, .55), transparent 62%),
-    linear-gradient(180deg, rgba(20, 14, 40, .9), rgba(28, 15, 36, .92));
+    radial-gradient(ellipse at 50% 90%, rgba(56, 98, 186, .28), transparent 58%),
+    radial-gradient(ellipse at 50% 10%, rgba(28, 48, 112, .52), transparent 62%),
+    linear-gradient(180deg, rgba(5, 9, 26, .92), rgba(10, 18, 44, .94));
   transition: opacity .9s ease, visibility .9s;
 }
 #intro.gone { opacity: 0; visibility: hidden; }
@@ -54,9 +54,9 @@ html, body {
   overflow-y: auto;
   padding: clamp(28px, 6vw, 42px) clamp(22px, 5vw, 34px);
   border-radius: 26px;
-  background: linear-gradient(180deg, rgba(54, 24, 52, .86), rgba(16, 12, 34, .92));
+  background: linear-gradient(180deg, rgba(16, 26, 62, .88), rgba(6, 11, 28, .94));
   border: 1px solid var(--line-gold);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 232, 204, .12);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(200, 222, 255, .14);
   animation: rise .85s ease both;
 }
 .intro-badge {
@@ -68,7 +68,7 @@ html, body {
   font-size: .82rem;
   font-weight: 600;
   color: var(--gold-bright);
-  background: rgba(255, 198, 118, .15);
+  background: rgba(145, 184, 255, .14);
   border: 1px solid var(--line-gold);
 }
 .display-title {
@@ -77,8 +77,8 @@ html, body {
   font-size: clamp(1.9rem, 7vw, 2.75rem);
   line-height: 1.25;
   margin: 0;
-  color: #fff6e6;
-  text-shadow: 0 4px 24px rgba(244, 128, 84, .35);
+  color: #f4f7ff;
+  text-shadow: 0 4px 24px rgba(120, 168, 255, .35);
 }
 .bn-sub {
   font-family: var(--bn);
@@ -94,8 +94,8 @@ html, body {
 .for-line span { color: var(--gold-bright); font-weight: 700; }
 
 .btn-begin {
-  background: linear-gradient(135deg, #ffdf96, #e8954f);
-  color: #241005;
+  background: linear-gradient(135deg, #ffefc4, #f0c068);
+  color: #10162b;
   border: 0;
   border-radius: 999px;
   padding: .68rem 1.5rem;
@@ -103,13 +103,13 @@ html, body {
   font-family: var(--bn);
   font-weight: 700;
   touch-action: manipulation;
-  box-shadow: 0 8px 26px rgba(238, 148, 82, .38);
+  box-shadow: 0 8px 26px rgba(240, 192, 104, .32);
   transition: transform .16s ease, box-shadow .16s ease;
 }
 .btn-begin:hover, .btn-begin:active {
-  color: #241005;
+  color: #10162b;
   transform: translateY(-1px);
-  box-shadow: 0 12px 32px rgba(238, 148, 82, .52);
+  box-shadow: 0 12px 32px rgba(240, 192, 104, .46);
 }
 .btn-begin-lg { font-size: 1.08rem; padding: .82rem 2.2rem; }
 
@@ -149,12 +149,12 @@ body.shared-view .hud-controls { display: none !important; }
   height: 3px;
   z-index: 11;
 }
-.journey-track { position: absolute; inset: 0; background: rgba(255, 235, 215, .14); }
+.journey-track { position: absolute; inset: 0; background: rgba(190, 212, 255, .14); }
 .journey-fill {
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, #f47e54, #ffd984);
-  box-shadow: 0 0 10px rgba(255, 200, 112, .65);
+  background: linear-gradient(90deg, #6fa3ff, #f5d48a);
+  box-shadow: 0 0 10px rgba(155, 195, 255, .6);
 }
 
 .hud-controls {
@@ -182,7 +182,7 @@ body.shared-view .hud-controls { display: none !important; }
   font-size: 1.05rem;
 }
 .btn-icon:hover, .btn-icon:active {
-  background: rgba(66, 32, 68, .88);
+  background: rgba(22, 36, 78, .92);
   color: var(--gold-bright);
   border-color: var(--line-gold);
 }
@@ -207,8 +207,8 @@ body.shared-view .hud-controls { display: none !important; }
   pointer-events: auto;
 }
 .btn-task {
-  background: linear-gradient(135deg, #ffe299, #ec9552);
-  color: #241005;
+  background: linear-gradient(135deg, #ffefc4, #f0c068);
+  color: #10162b;
   border: 0;
   border-radius: 999px;
   min-height: 46px;
@@ -220,20 +220,20 @@ body.shared-view .hud-controls { display: none !important; }
   touch-action: manipulation;
   animation: pulse 1.6s infinite;
 }
-.btn-task:hover, .btn-task:active { background: #ffefc2; color: #241005; }
+.btn-task:hover, .btn-task:active { background: #fff5d8; color: #10162b; }
 .task-progress {
   width: 140px;
   height: 3px;
-  background: rgba(255, 255, 255, .2);
+  background: rgba(190, 212, 255, .2);
   border-radius: 999px;
 }
 .task-progress .progress-bar {
-  background: linear-gradient(90deg, #f47e54, #ffebb0);
+  background: linear-gradient(90deg, #6fa3ff, #ffefc4);
   transition: width .3s ease;
 }
 @keyframes pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 128, .55); }
-  50% { box-shadow: 0 0 0 10px rgba(255, 210, 128, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 212, 138, .55); }
+  50% { box-shadow: 0 0 0 10px rgba(245, 212, 138, 0); }
 }
 
 /* ---------- Clean borderless floating Bengali subtitle ---------- */
@@ -260,7 +260,7 @@ body.shared-view .hud-controls { display: none !important; }
   color: #fff2cc;
   text-shadow:
     0 2px 6px rgba(0, 0, 0, .95),
-    0 0 18px rgba(20, 10, 32, .95),
+    0 0 18px rgba(5, 10, 28, .95),
     0 1px 2px rgba(0, 0, 0, 1);
 }
 
@@ -274,8 +274,8 @@ body.shared-view .hud-controls { display: none !important; }
   pointer-events: none;
   font-family: var(--serif);
   font-size: clamp(6rem, 26vw, 15rem);
-  color: #fff6e6;
-  text-shadow: 0 0 42px rgba(255, 190, 110, .75);
+  color: #f4f7ff;
+  text-shadow: 0 0 42px rgba(150, 192, 255, .75);
 }
 .countdown .n { animation: cd 1s ease-out forwards; }
 @keyframes cd {
@@ -299,9 +299,9 @@ body.shared-view .hud-controls { display: none !important; }
   border-radius: 26px;
   opacity: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(56, 24, 54, .88), rgba(16, 12, 34, .92));
+  background: linear-gradient(180deg, rgba(16, 26, 62, .9), rgba(6, 11, 28, .94));
   border: 1px solid var(--line-gold);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, .68), 0 0 48px rgba(255, 196, 118, .18);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .72), 0 0 48px rgba(120, 168, 255, .2);
   transition: opacity .95s ease, transform .95s ease;
 }
 .finale.show { opacity: 1; transform: translate(-50%, -50%); pointer-events: auto; }
@@ -311,7 +311,7 @@ body.shared-view .hud-controls { display: none !important; }
   font-size: clamp(3.6rem, 15vw, 6.2rem);
   line-height: .94;
   color: var(--gold-bright);
-  text-shadow: 0 0 36px rgba(255, 200, 118, .5);
+  text-shadow: 0 0 36px rgba(245, 212, 138, .45);
 }
 .finale-msg {
   font-family: var(--bn);
@@ -339,8 +339,8 @@ body.shared-view .hud-controls { display: none !important; }
 }
 .sky-hint.show { opacity: 1; pointer-events: auto; }
 .btn-heli {
-  background: linear-gradient(135deg, #ffe299, #ec9552);
-  color: #241005;
+  background: linear-gradient(135deg, #ffefc4, #f0c068);
+  color: #10162b;
   border: 0;
   border-radius: 999px;
   min-height: 44px;
@@ -350,17 +350,17 @@ body.shared-view .hud-controls { display: none !important; }
   font-weight: 700;
   white-space: nowrap;
   touch-action: manipulation;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .48);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .52);
 }
-.btn-heli:hover, .btn-heli:active { background: #ffefc2; color: #241005; }
+.btn-heli:hover, .btn-heli:active { background: #fff5d8; color: #10162b; }
 
 /* ---------- Modal ---------- */
 .glass-modal {
-  background: linear-gradient(180deg, rgba(44, 20, 48, .97), rgba(16, 12, 34, .98));
-  color: #fff6ea;
+  background: linear-gradient(180deg, rgba(16, 26, 62, .97), rgba(6, 11, 28, .98));
+  color: #f4f7ff;
   border: 1px solid var(--line-gold);
   border-radius: 22px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .72);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .76);
   max-height: 90dvh;
   overflow-y: auto;
 }

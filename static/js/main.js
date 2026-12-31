@@ -106,7 +106,7 @@ function applyQualityMode() {
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0xd47d54, 0.0095);
+scene.fog = new THREE.FogExp2(0x162044, 0.0095);
 
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1400);
 
@@ -431,7 +431,7 @@ function startUnicornShowcase() {
   story.lookTargetYaw = -0.58;
   unicorn.trigger();
   sound.unicornShimmer();
-  speakScene("07_unicorn", "এ আমি কী দেখছি! সুন্দরবনের সন্ধ্যায় এক মায়াবী ইউনিকর্ন!");
+  speakScene("07_unicorn", "এ আমি কী দেখছি! সুন্দরবনের জ্যোৎস্নায় এক মায়াবী ইউনিকর্ন!");
 }
 
 function startFliesTask() {
@@ -917,8 +917,7 @@ function animate() {
   }
 
   lighting.update(p, { focus: f.pos, sky, scene, renderer, water });
-  const dusk = smoothstep(0.22, 0.62, p);
-  cyclist.state.lightOn = smoothstep(0.18, 0.55, dusk);
+  cyclist.state.lightOn = 1.0;
   cyclist.update(dist, story.speed, dt);
 
   sky.material.uniforms.time.value = t;
@@ -940,7 +939,7 @@ function animate() {
   boat.rotation.z = Math.sin(t * 1.1) * 0.03;
 
   fireflies.material.uniforms.uTime.value = t;
-  fireflies.material.uniforms.uAmt.value = smoothstep(0.18, 0.62, dusk);
+  fireflies.material.uniforms.uAmt.value = 1.0;
 
   if (formation.visible) {
     formation.setMorph(story.formationMorph, t, camera);
@@ -968,12 +967,12 @@ function animate() {
   lanterns.update(dt, t);
   riverLamps.update(dt, t);
   trailFX.update(dt, t, f.pos, story.speed, shouldHum);
-  shootingStars.update(dt, f.pos, dusk);
+  shootingStars.update(dt, f.pos, 1.0);
   helicopter.update(dt, t);
   noteDrop.update(dt, t, camera);
 
   sound.setMix({
-    night: dusk,
+    night: 1.0,
     speed: story.speed,
     nearWater: smoothstep(0.75, 0.98, story.u),
     music: story.stage === "finale" ? 0.1 : story.voiceBusy || sound.speaking ? 0.02 : 0.05,
