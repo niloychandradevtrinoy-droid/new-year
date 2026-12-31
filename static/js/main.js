@@ -66,6 +66,7 @@ const voicePill = document.getElementById("voice-pill");
 const voiceLabel = document.getElementById("voice-label");
 const journeyFill = document.getElementById("journey-fill");
 const journeyBike = document.getElementById("journey-bike");
+const msDots = Array.from(document.querySelectorAll(".ms-dot"));
 const questsEl = document.getElementById("quests");
 const questListEl = document.getElementById("quest-list");
 const subtitleEl = document.getElementById("subtitle");
@@ -80,12 +81,11 @@ const countdownEl = document.getElementById("countdown");
 const finaleEl = document.getElementById("finale");
 const finaleMsgEl = document.getElementById("finale-msg");
 const skyHintEl = document.getElementById("sky-hint");
-
-// Put Bengali line ABOVE English so it reads clearly and naturally
-subtitleEl.prepend(subBnEl);
+const btnQuality = document.getElementById("btn-quality");
+const qualityLabel = document.getElementById("quality-label");
 
 /* ------------------------------------------------------------------ */
-/*  RENDERER, SCENE, CAMERA                                            */
+/*  RENDERER, SCENE, CAMERA (LOCKED 60 FPS)                            */
 /* ------------------------------------------------------------------ */
 const lowPower =
   /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ||
@@ -93,11 +93,17 @@ const lowPower =
 
 const renderer = new THREE.WebGLRenderer({ antialias: !lowPower, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+let highQuality = false; // Default to ultra-smooth 60 FPS mode
+function applyQualityMode() {
+  const ratio = highQuality
+    ? Math.min(window.devicePixelRatio, 1.25)
+    : Math.min(window.devicePixelRatio, 1.0);
+  renderer.setPixelRatio(ratio);
+  renderer.shadowMap.enabled = highQuality;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  if (qualityLabel) qualityLabel.textContent = highQuality ? "HD" : "60 FPS";
+  updatePointScales();
+}
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -106,21 +112,10 @@ scene.fog = new THREE.FogExp2(0xc98a62, 0.011);
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1400);
 
 /* ------------------------------------------------------------------ */
-/*  BUILD WORLD, ACTORS, EFFECTS                                       */
+/*  ROAD, CLEARINGS & WORLD                                            */
 /* ------------------------------------------------------------------ */
 const road = createRoad();
 const heightFn = makeHeightFn(road);
-
-createTerrain(scene, heightFn);
-createRoadMesh(scene, road);
-const water = createWater(scene);
-const sky = createSky(scene);
-createForest(scene, road, heightFn, lowPower);
-const village = createVillage(scene, road, heightFn);
-const lighting = createLighting(scene);
-
-const cyclist = createCyclist(scene);
-const sound = new Soundscape();
 
 const UP = new THREE.Vector3(0, 1, 0);
 function roadFrame(u) {
@@ -131,24 +126,57 @@ function roadFrame(u) {
   return { pos, tan, right };
 }
 
-// 1. Spotted deer near u = 0.17
-const deerFrame = roadFrame(0.17);
+// Compute creature anchor frames BEFORE forest scatter so sightlines are 100% clear!
+const deerFrame = roadFrame(0.16);
+const tigerFrame = roadFrame(0.45);
+const uniFrame = roadFrame(0.60);
+
+const clearings = [
+  {
+    x: deerFrame.pos.x + deerFrame.right.x * 3.2 + deerFrame.tan.x * 7,
+    z: deerFrame.pos.z + deerFrame.right.z * 3.2 + deerFrame.tan.z * 7,
+    r: 10,
+  },
+  {
+    x: tigerFrame.pos.x - tigerFrame.right.x * 4.0 + tigerFrame.tan.x * 8,
+    z: tigerFrame.pos.z - tigerFrame.right.z * 4.0 + tigerFrame.tan.z * 8,
+    r: 10,
+  },
+  {
+    x: uniFrame.pos.x + uniFrame.right.x * 4.0 + uniFrame.tan.x * 10,
+    z: uniFrame.pos.z + uniFrame.right.z * 4.0 + uniFrame.tan.z * 10,
+    r: 11,
+  },
+];
+
+createTerrain(scene, heightFn);
+createRoadMesh(scene, road);
+const water = createWater(scene);
+const sky = createSky(scene);
+createForest(scene, road, heightFn, lowPower, clearings);
+const village = createVillage(scene, road, heightFn);
+const lighting = createLighting(scene);
+
+const cyclist = createCyclist(scene);
+const sound = new Soundscape();
+
+// 1. Spotted deer right in the open deer clearing beside the trail
 const deerPositions = [
-  deerFrame.pos.clone().addScaledVector(deerFrame.right, 4.4).addScaledVector(deerFrame.tan, 2),
-  deerFrame.pos.clone().addScaledVector(deerFrame.right, 6.4).addScaledVector(deerFrame.tan, -1.5),
-  deerFrame.pos.clone().addScaledVector(deerFrame.right, 5.2).addScaledVector(deerFrame.tan, 5.0),
-  deerFrame.pos.clone().addScaledVector(deerFrame.right, -5.0).addScaledVector(deerFrame.tan, 3.2),
+  deerFrame.pos.clone().addScaledVector(deerFrame.right, 2.5).addScaledVector(deerFrame.tan, 6.2),
+  deerFrame.pos.clone().addScaledVector(deerFrame.right, 3.8).addScaledVector(deerFrame.tan, 8.2),
+  deerFrame.pos.clone().addScaledVector(deerFrame.right, 2.2).addScaledVector(deerFrame.tan, 9.8),
+  deerFrame.pos.clone().addScaledVector(deerFrame.right, 4.4).addScaledVector(deerFrame.tan, 6.6),
 ];
 const deer = createDeerHerd(scene, deerPositions, heightFn);
 
-// 2. Fire Falcon (আগুনের বাজপাখি)
+// 2. Blazing Fire Falcon (আগুনের বাজপাখি)
 const fireFalcon = createFireFalcon(scene);
 
-// 3. Full Royal Bengal Tiger stalking from the left mangroves near u = 0.45
-const tiger = createTiger(scene, roadFrame(0.45), heightFn);
+// 3. Full Royal Bengal Tiger prowling out of the cleared left pocket
+const tiger = createTiger(scene, tigerFrame, heightFn);
 
-// 4. Mythical Unicorn (মায়াবী ইউনিকর্ন) emerging near u = 0.57
-const unicorn = createUnicorn(scene, roadFrame(0.57), heightFn);
+// 4. Mythical Unicorn emerging through the cleared right moonlit pocket
+const unicorn = createUnicorn(scene, uniFrame, heightFn);
 
 // 5. Country boat on the river near the end
 const boatObj = createBoat(scene);
@@ -159,8 +187,8 @@ boat.position.set(riverX(endFrame.pos.z) + 4, WATER_Y + 0.08, endFrame.pos.z - 2
 boat.rotation.y = Math.PI * 0.45;
 
 // Effects
-const fireflies = createFireflies(scene, road, heightFn, lowPower ? 380 : 800);
-const formation = createFireflyFormation(scene, lowPower ? 550 : 900);
+const fireflies = createFireflies(scene, road, heightFn, lowPower ? 300 : 580);
+const formation = createFireflyFormation(scene, lowPower ? 450 : 750);
 const wishFlies = createWishFlies(scene);
 const fireworks = createFireworks(scene, (p) => {
   sound.boom(p.distanceTo(camera.position));
@@ -182,14 +210,35 @@ function updatePointScales() {
   formation.material.uniforms.uScale.value = s;
   fireworks.material.uniforms.uScale.value = s;
 }
-updatePointScales();
+applyQualityMode();
 
 /* ------------------------------------------------------------------ */
-/*  QUEST LIST, SUBTITLES (FIXED BENGALI SHAPING) & VOICE              */
+/*  VOICE LINES (EXACT MATCH WITH VOICE_SCRIPT.md)                     */
+/* ------------------------------------------------------------------ */
+const VOICE_IDS = [
+  "01_start",
+  "02_deer",
+  "03_deer_after",
+  "04_falcon",
+  "05_tiger",
+  "06_tiger_after",
+  "07_unicorn",
+  "08_flies",
+  "09_formation",
+  "10_lamps",
+  "11_countdown",
+  "12_midnight",
+];
+
+// Silently check/preload any custom MP3s placed in static/audio/
+sound.preloadVoices(VOICE_IDS);
+
+/* ------------------------------------------------------------------ */
+/*  QUEST LIST, MILESTONES & VOICE-SYNCED SUBTITLES                    */
 /* ------------------------------------------------------------------ */
 const QUESTS = [
   { id: "deer", label: "হরিণের দলকে বেল বাজিয়ে শুভেচ্ছা", done: false },
-  { id: "tiger", label: "বাঘের ছায়া পেরিয়ে শান্তভাবে চলা", done: false },
+  { id: "tiger", label: "বাঘের সামনে দিয়ে শান্তভাবে চলা", done: false },
   { id: "flies", label: "৩টি মায়াবী জোনাকি ধরা", done: false },
   { id: "lamps", label: "নদীতে প্রদীপ ও আকাশে ফানুস", done: false },
   { id: "midnight", label: "মধ্যরাতে ২০২৭-কে বরণ", done: false },
@@ -208,6 +257,15 @@ function renderQuests(activeId) {
 }
 renderQuests(null);
 
+function markMilestone(id, state = "active") {
+  msDots.forEach((el) => {
+    if (el.dataset.ms === id) {
+      el.classList.remove("active", "reached");
+      el.classList.add(state);
+    }
+  });
+}
+
 function updateVoicePill() {
   if (!story.started) {
     voicePill.classList.add("d-none");
@@ -215,40 +273,45 @@ function updateVoicePill() {
   }
   if (sound.speaking) {
     voicePill.classList.remove("d-none");
-    voicePill.querySelector("i").className = "bi bi-chat-dots-fill me-1";
     voiceLabel.textContent = "রাইডার কথা বলছে...";
   } else if (sound.hummingWanted && story.speed > 2) {
     voicePill.classList.remove("d-none");
-    voicePill.querySelector("i").className = "bi bi-music-note-beamed me-1";
     voiceLabel.textContent = "গুনগুনিয়ে গান গাইছে...";
   } else {
     voicePill.classList.add("d-none");
   }
 }
 
-let subTimer = null;
-function showSubtitle(bn, en = "", duration = 6500, speak = false) {
-  clearTimeout(subTimer);
-  subtitleEl.classList.remove("out", "in");
-  // Render Bengali as unbroken text so Unicode conjuncts (যুক্তবর্ণ) & vowel signs stay 100% crisp!
+let sceneSpeechSeq = 0;
+let subFadeTimer = null;
+
+function speakScene(id, bn, en = "") {
+  const mySeq = ++sceneSpeechSeq;
+  clearTimeout(subFadeTimer);
+
+  story.voiceBusy = true;
+  subtitleEl.classList.remove("out");
   subBnEl.textContent = bn || "";
   subEnEl.textContent = en || "";
-  void subtitleEl.offsetWidth; // restart fade animation
   subtitleEl.classList.add("in");
+  updateVoicePill();
 
-  if (speak && bn) {
-    sound.speakBangla(bn, {
+  return sound
+    .playVoiceLine(id, bn, {
       onStart: updateVoicePill,
-      onEnd: updateVoicePill,
+      onEnd: () => {},
+    })
+    .then(() => {
+      if (mySeq !== sceneSpeechSeq) return;
+      // 700ms grace pause after voice finishes so scene & text NEVER cut off abruptly
+      subFadeTimer = setTimeout(() => {
+        if (mySeq !== sceneSpeechSeq) return;
+        story.voiceBusy = false;
+        subtitleEl.classList.remove("in");
+        subtitleEl.classList.add("out");
+        updateVoicePill();
+      }, 700);
     });
-  }
-
-  if (duration > 0) {
-    subTimer = setTimeout(() => {
-      subtitleEl.classList.remove("in");
-      subtitleEl.classList.add("out");
-    }, duration);
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -257,11 +320,9 @@ function showSubtitle(bn, en = "", duration = 6500, speak = false) {
 function showTask({ icon, text, btnText, progress = 0, onBtn }) {
   taskIconEl.innerHTML = `<i class="bi ${icon}"></i>`;
   taskTextEl.textContent = text;
-  taskTextEl.style.fontFamily = "var(--bn)";
   taskProgEl.style.width = `${clamp(progress, 0, 100)}%`;
   if (btnText) {
     taskBtnEl.textContent = btnText;
-    taskBtnEl.style.fontFamily = "var(--bn)";
     taskBtnEl.classList.remove("d-none");
     taskBtnEl.onclick = onBtn;
   } else {
@@ -281,23 +342,23 @@ function hideTask() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  STORY STATE MACHINE (SHORTER, LIVELIER, MORE MAGICAL)              */
+/*  STORY STATE MACHINE                                                */
 /* ------------------------------------------------------------------ */
 const CHAPTERS = [
   { p: 0.0, num: "অধ্যায় ১ · Chapter I", title: "সোনালি বিকেল" },
   { p: 0.27, num: "অধ্যায় ২ · Chapter II", title: "আগুনের বাজপাখি ও সন্ধ্যা" },
-  { p: 0.54, num: "অধ্যায় ৩ · Chapter III", title: "জ্যোৎস্নায় ইউনিকর্ন ও জোনাকি" },
-  { p: 0.84, num: "অধ্যায় ৪ · Chapter IV", title: "নদীর ঘাট ও ফানুস" },
-  { p: 0.98, num: "অধ্যায় ৫ · Chapter V", title: "শুভ নববর্ষ ২০২৭" },
+  { p: 0.42, num: "অধ্যায় ৩ · Chapter III", title: "রয়েল বেঙ্গল টাইগার" },
+  { p: 0.56, num: "অধ্যায় ৪ · Chapter IV", title: "জ্যোৎস্নায় ইউনিকর্ন ও জোনাকি" },
+  { p: 0.88, num: "অধ্যায় ৫ · Chapter V", title: "নদীর ঘাট ও ২০২৭" },
 ];
 
 const story = {
   started: false,
   u: 0.005,
   speed: 0,
-  targetSpeed: 13.5,
+  targetSpeed: 13.0,
   chapterIdx: -1,
-  stage: "intro", // intro | ride | task_deer | task_tiger | task_flies | formation | task_lamps | countdown | finale
+  stage: "intro", // intro | ride | task_deer | event_falcon | task_tiger | event_unicorn | task_flies | formation | task_lamps | countdown | finale
   stageTime: 0,
   taskCount: 0,
   formationMorph: 0,
@@ -308,6 +369,7 @@ const story = {
   waveTimer: 0,
   lookTargetYaw: 0,
   lookTargetPitch: 0,
+  voiceBusy: false,
   triggered: new Set(),
 };
 
@@ -317,7 +379,6 @@ function setChapter(idx) {
   const ch = CHAPTERS[idx];
   chapterNumEl.textContent = ch.num;
   chapterTitleEl.textContent = ch.title;
-  chapterTitleEl.style.fontFamily = "var(--bn)";
 }
 
 function formatClock(p) {
@@ -341,20 +402,21 @@ function fetchFinalWish() {
 function completeQuest(id) {
   const q = QUESTS.find((x) => x.id === id);
   if (q) q.done = true;
+  markMilestone(id, "reached");
   renderQuests(null);
 }
 
-/* ---------- Tasks & Magical Encounters ---------- */
+/* ---------- Tasks & Dedicated Creature Showcases ---------- */
 function startDeerTask() {
   story.stage = "task_deer";
   story.stageTime = 0;
-  story.lookTargetYaw = -0.55;
+  story.lookTargetYaw = -0.5;
+  markMilestone("deer", "active");
   renderQuests("deer");
-  showSubtitle(
+  speakScene(
+    "02_deer",
     "আরে বাহ! চিত্রা হরিণের দল! একটু বেল বাজিয়ে ওদের শুভেচ্ছা জানাই!",
-    "Look! A herd of spotted deer — ring the bell gently to greet them.",
-    7500,
-    true
+    "Look! A herd of spotted deer — ring the bell gently to greet them."
   );
   showTask({
     icon: "bi-bell-fill",
@@ -369,33 +431,39 @@ function finishDeerTask() {
   if (story.stage !== "task_deer") return;
   sound.bell();
   sound.rustle();
+  deer.triggerRun((pos) => {
+    const f = roadFrame(story.u);
+    const away = new THREE.Vector3().subVectors(pos, f.pos);
+    away.y = 0;
+    return away.lengthSq() > 0.01 ? away.normalize() : f.right.clone();
+  });
   story.waveTimer = 2.0;
   story.lookTargetYaw = 0;
   setTaskProgress(100);
   completeQuest("deer");
   setTimeout(hideTask, 450);
-  showSubtitle(
+  speakScene(
+    "03_deer_after",
     "হাহা! ওরা বনের ভেতর দৌড়ে গেল! চলো, বন্ধুরা ডাকছে—তাড়াতাড়ি যাই!",
-    "They bounded into the mangroves! Hurry up, friends are calling!",
-    5000,
-    true
+    "They bounded into the mangroves! Hurry up, friends are calling!"
   );
   story.stage = "ride";
   story.stageTime = 0;
 }
 
-function triggerFireFalcon() {
+function startFalconShowcase() {
   story.triggered.add("falcon");
+  story.stage = "event_falcon";
+  story.stageTime = 0;
+  markMilestone("falcon", "active");
   const f = roadFrame(story.u);
   fireFalcon.trigger(f.pos, f.tan, f.right);
   sound.falconCry();
-  story.lookTargetPitch = 0.45;
-  setTimeout(() => (story.lookTargetPitch = 0), 4200);
-  showSubtitle(
+  story.lookTargetPitch = 0.42;
+  speakScene(
+    "04_falcon",
     "ওই দেখো! আকাশে আগুনের বাজপাখি! কী অদ্ভুত সুন্দর দৃশ্য!",
-    "Look up! A blazing Fire Falcon soaring above the Sundarbans!",
-    5500,
-    true
+    "Look up! A blazing Fire Falcon swooping right down the trail!"
   );
 }
 
@@ -403,15 +471,15 @@ function startTigerTask() {
   story.stage = "task_tiger";
   story.stageTime = 0;
   story.taskCount = 0;
-  story.lookTargetYaw = 0.6;
+  story.lookTargetYaw = 0.52;
   tiger.state.target = 1;
   sound.growl();
+  markMilestone("tiger", "active");
   renderQuests("tiger");
-  showSubtitle(
-    "উফ! ঝোপের ভেতর বাঘের চোখ! ভয় পেলে চলবে না, শান্তভাবে প্যাডেল চালাতে হবে!",
-    "Golden tiger eyes in the bushes… Stay calm and pedal steadily!",
-    7500,
-    true
+  speakScene(
+    "05_tiger",
+    "উফ! সামনেই রয়েল বেঙ্গল টাইগার! ভয় পেলে চলবে না, শান্তভাবে প্যাডেল চালাতে হবে!",
+    "The Royal Bengal Tiger steps onto the trail… Stay calm and pedal steadily!"
   );
   showTask({
     icon: "bi-eye-fill",
@@ -427,34 +495,35 @@ function stepTigerTask() {
   story.taskCount++;
   sound.chime(0.85 + story.taskCount * 0.12);
   setTaskProgress((story.taskCount / 3) * 100);
-  story.speed = Math.max(story.speed, 6.5);
+  story.speed = Math.max(story.speed, 4.5);
   if (story.taskCount >= 3) {
     tiger.state.target = 0;
     tiger.state.retreating = true;
     story.lookTargetYaw = 0;
     completeQuest("tiger");
     setTimeout(hideTask, 450);
-    showSubtitle(
+    speakScene(
+      "06_tiger_after",
       "বাঁচা গেল! সুন্দরবনের রাজা আমাদের শান্তিতে যেতে দিল! বন্ধুরা অপেক্ষা করছে, জোরে চালাও!",
-      "Safe! The guardian of the Sundarbans let us pass. Let's ride faster!",
-      5500,
-      true
+      "Safe! The guardian of the Sundarbans let us pass. Let's ride faster!"
     );
     story.stage = "ride";
     story.stageTime = 0;
   }
 }
 
-function triggerUnicornMoment() {
+function startUnicornShowcase() {
   story.triggered.add("unicorn");
+  story.stage = "event_unicorn";
+  story.stageTime = 0;
+  story.lookTargetYaw = -0.58;
+  markMilestone("unicorn", "active");
+  unicorn.trigger();
   sound.unicornShimmer();
-  story.lookTargetYaw = -0.65;
-  setTimeout(() => (story.lookTargetYaw = 0), 4200);
-  showSubtitle(
+  speakScene(
+    "07_unicorn",
     "এ আমি কী দেখছি! সুন্দরবনের জ্যোৎস্নায় এক মায়াবী ইউনিকর্ন!",
-    "What a miracle — a luminous Unicorn in the moonlit Sundarbans!",
-    5500,
-    true
+    "What a miracle — a luminous Unicorn in the moonlit Sundarbans!"
   );
 }
 
@@ -462,6 +531,7 @@ function startFliesTask() {
   story.stage = "task_flies";
   story.stageTime = 0;
   story.taskCount = 0;
+  markMilestone("flies", "active");
   renderQuests("flies");
 
   const f = roadFrame(story.u);
@@ -480,11 +550,10 @@ function startFliesTask() {
     wf.dying = 0;
   });
 
-  showSubtitle(
+  speakScene(
+    "08_flies",
     "কী সুন্দর জোনাকি! ৩টি জোনাকি ধরে আলো জমাও, তারপর তাড়াতাড়ি ঘাটে যাই!",
-    "Catch 3 glowing wish-flies to light the way to the riverbank!",
-    7000,
-    true
+    "Catch 3 glowing wish-flies to light the way to the riverbank!"
   );
   showTask({
     icon: "bi-brightness-high-fill",
@@ -519,11 +588,10 @@ function catchWishFly(wf) {
     story.formationMorph = 0;
     story.stage = "formation";
     story.stageTime = 0;
-    showSubtitle(
+    speakScene(
+      "09_formation",
       "বাহ! জোনাকিরা মিলে আকাশে ২০২৭ লিখছে! চলো, ঘাট আর বেশি দূরে নয়!",
-      "Look! The fireflies are spelling 2027 in the dark!",
-      5200,
-      true
+      "Look! The fireflies are spelling 2027 in the dark!"
     );
   }
 }
@@ -533,12 +601,12 @@ function startLampsTask() {
   story.stageTime = 0;
   story.taskCount = 0;
   story.waveTimer = 2.4;
+  markMilestone("lamps", "active");
   renderQuests("lamps");
-  showSubtitle(
+  speakScene(
+    "10_lamps",
     "পৌঁছে গেছি! বন্ধুরা সব অপেক্ষা করছে! নদীতে প্রদীপ ভাসাই আর ফানুস উড়াই!",
-    "We made it to the riverbank! Float 3 lamps and release the sky lanterns!",
-    7500,
-    true
+    "We made it to the riverbank! Float 3 lamps and release the sky lanterns!"
   );
   showTask({
     icon: "bi-fire",
@@ -584,13 +652,13 @@ function startCountdown() {
   story.stage = "countdown";
   story.stageTime = 0;
   story.countdownVal = 6;
+  markMilestone("midnight", "active");
   renderQuests("midnight");
   fetchFinalWish();
-  showSubtitle(
+  speakScene(
+    "11_countdown",
     "আর মাত্র কয়েক সেকেন্ড... নতুন বছর আসছে!",
-    "Almost midnight… 2027 is here!",
-    4000,
-    true
+    "Almost midnight… 2027 is here!"
   );
 }
 
@@ -621,11 +689,10 @@ function startFinale() {
   setTimeout(() => launchShowBurst("heart"), 950);
   setTimeout(() => launchShowBurst("ring"), 1450);
 
-  showSubtitle(
+  speakScene(
+    "12_midnight",
     "শুভ নববর্ষ ২০২৭! তোমার জীবন আলো, ভালোবাসা আর আনন্দে ভরে উঠুক!",
-    "Happy New Year 2027! May your life shine with light, love, and joy!",
-    7000,
-    true
+    "Happy New Year 2027! May your life shine with light, love, and joy!"
   );
 
   setTimeout(() => {
@@ -634,7 +701,7 @@ function startFinale() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  POINTER INTERACTION                                                */
+/*  POINTER & KEYBOARD INTERACTION                                     */
 /* ------------------------------------------------------------------ */
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -684,25 +751,6 @@ window.addEventListener("keydown", (e) => {
 /* ------------------------------------------------------------------ */
 /*  UI BUTTONS & PERSONALIZE MODAL                                     */
 /* ------------------------------------------------------------------ */
-const VOICE_LINES = [
-  "আহা, কী সুন্দর বিকেল! বন্ধুরা নদীর ঘাটে ডাকছে, রাত বারোটার আগেই তাড়াতাড়ি যেতে হবে!",
-  "আরে বাহ! চিত্রা হরিণের দল! একটু বেল বাজিয়ে ওদের শুভেচ্ছা জানাই!",
-  "হাহা! ওরা বনের ভেতর দৌড়ে গেল! চলো, বন্ধুরা ডাকছে—তাড়াতাড়ি যাই!",
-  "বন্ধুরা বারবার ডাকছে, তাড়াতাড়ি ঘাটে পৌঁছাতে হবে!",
-  "ওই দেখো! আকাশে আগুনের বাজপাখি! কী অদ্ভুত সুন্দর দৃশ্য!",
-  "উফ! ঝোপের ভেতর বাঘের চোখ! ভয় পেলে চলবে না, শান্তভাবে প্যাডেল চালাতে হবে!",
-  "বাঁচা গেল! সুন্দরবনের রাজা আমাদের শান্তিতে যেতে দিল! বন্ধুরা অপেক্ষা করছে, জোরে চালাও!",
-  "এ আমি কী দেখছি! সুন্দরবনের জ্যোৎস্নায় এক মায়াবী ইউনিকর্ন!",
-  "কী সুন্দর জোনাকি! ৩টি জোনাকি ধরে আলো জমাও, তারপর তাড়াতাড়ি ঘাটে যাই!",
-  "বাহ! জোনাকিরা মিলে আকাশে ২০২৭ লিখছে! চলো, ঘাট আর বেশি দূরে নয়!",
-  "পৌঁছে গেছি! বন্ধুরা সব অপেক্ষা করছে! নদীতে প্রদীপ ভাসাই আর ফানুস উড়াই!",
-  "আর মাত্র কয়েক সেকেন্ড... নতুন বছর আসছে!",
-  "শুভ নববর্ষ ২০২৭! তোমার জীবন আলো, ভালোবাসা আর আনন্দে ভরে উঠুক!",
-];
-
-// Preload realistic Bengali audio clips in background for zero-delay playback
-sound.preloadBangla(VOICE_LINES);
-
 btnBegin.addEventListener("click", () => {
   sound.init();
   story.started = true;
@@ -711,11 +759,10 @@ btnBegin.addEventListener("click", () => {
   introEl.classList.add("gone");
   hudEl.classList.remove("hud-hidden");
   setChapter(0);
-  showSubtitle(
+  speakScene(
+    "01_start",
     "আহা, কী সুন্দর বিকেল! বন্ধুরা নদীর ঘাটে ডাকছে, রাত বারোটার আগেই তাড়াতাড়ি যেতে হবে!",
-    "What a lovely evening! Friends are calling from the riverbank — let's ride before midnight!",
-    6800,
-    true
+    "What a lovely evening! Friends are calling from the riverbank — let's ride before midnight!"
   );
 });
 
@@ -725,6 +772,11 @@ btnSound.addEventListener("click", () => {
   sound.setEnabled(!sound.enabled);
   btnSound.innerHTML = sound.enabled ? '<i class="bi bi-volume-up"></i>' : '<i class="bi bi-volume-mute"></i>';
   updateVoicePill();
+});
+
+btnQuality.addEventListener("click", () => {
+  highQuality = !highQuality;
+  applyQualityMode();
 });
 
 document.getElementById("btn-quests").addEventListener("click", () => {
@@ -768,6 +820,7 @@ const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 const desiredPos = new THREE.Vector3();
 const desiredLook = new THREE.Vector3();
+const tmpAway = new THREE.Vector3();
 const clock = new THREE.Clock();
 
 {
@@ -783,6 +836,16 @@ const clock = new THREE.Clock();
 loadingEl.classList.add("d-none");
 btnBegin.classList.remove("d-none");
 
+function nextMilestoneU() {
+  if (!QUESTS[0].done) return 0.15;
+  if (!story.triggered.has("falcon")) return 0.29;
+  if (!QUESTS[1].done) return 0.43;
+  if (!story.triggered.has("unicorn")) return 0.58;
+  if (!QUESTS[2].done) return 0.72;
+  if (!QUESTS[3].done) return 0.985;
+  return 1.0;
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -795,40 +858,58 @@ function animate() {
     if (story.waveTimer > 0) story.waveTimer = Math.max(0, story.waveTimer - dt);
 
     if (story.stage === "ride") {
-      story.targetSpeed = 14.0;
-      shouldHum = !sound.speaking;
+      const nextU = nextMilestoneU();
+      const distToNext = nextU - story.u;
 
-      if (story.u >= 0.15 && !QUESTS[0].done) {
-        startDeerTask();
-      } else if (story.u >= 0.22 && !story.triggered.has("hurry")) {
-        story.triggered.add("hurry");
-        showSubtitle(
-          "বন্ধুরা বারবার ডাকছে, তাড়াতাড়ি ঘাটে পৌঁছাতে হবে!",
-          "Friends keep calling — gotta reach the riverbank soon!",
-          4600,
-          true
-        );
-      } else if (story.u >= 0.28 && !story.triggered.has("falcon")) {
-        triggerFireFalcon();
-      } else if (story.u >= 0.43 && !QUESTS[1].done) {
-        startTigerTask();
-      } else if (story.u >= 0.56 && !story.triggered.has("unicorn")) {
-        triggerUnicornMoment();
-      } else if (story.u >= 0.71 && !QUESTS[2].done) {
-        startFliesTask();
-      } else if (story.u >= 0.985 && !QUESTS[3].done) {
-        startLampsTask();
+      // Never cut off a voice line! Slow to a scenic cruise until speech finishes.
+      if (story.voiceBusy && distToNext < 0.025) {
+        story.targetSpeed = 3.2;
+      } else {
+        story.targetSpeed = 13.0;
+      }
+      shouldHum = !story.voiceBusy && !sound.speaking;
+
+      if (!story.voiceBusy) {
+        if (story.u >= 0.15 && !QUESTS[0].done) {
+          startDeerTask();
+        } else if (story.u >= 0.29 && !story.triggered.has("falcon")) {
+          startFalconShowcase();
+        } else if (story.u >= 0.43 && !QUESTS[1].done) {
+          startTigerTask();
+        } else if (story.u >= 0.58 && !story.triggered.has("unicorn")) {
+          startUnicornShowcase();
+        } else if (story.u >= 0.72 && !QUESTS[2].done) {
+          startFliesTask();
+        } else if (story.u >= 0.985 && !QUESTS[3].done) {
+          startLampsTask();
+        }
       }
     } else if (story.stage === "task_deer") {
-      story.targetSpeed = 0.7;
+      story.targetSpeed = 0.4;
+    } else if (story.stage === "event_falcon") {
+      story.targetSpeed = 3.2;
+      if (story.stageTime > 5.8 && !story.voiceBusy) {
+        story.lookTargetPitch = 0;
+        markMilestone("falcon", "reached");
+        story.stage = "ride";
+        story.stageTime = 0;
+      }
     } else if (story.stage === "task_tiger") {
-      story.targetSpeed = 1.6;
-    } else if (story.stage === "task_flies") {
       story.targetSpeed = 0.5;
+    } else if (story.stage === "event_unicorn") {
+      story.targetSpeed = 1.8;
+      if (story.stageTime > 6.2 && !story.voiceBusy) {
+        story.lookTargetYaw = 0;
+        markMilestone("unicorn", "reached");
+        story.stage = "ride";
+        story.stageTime = 0;
+      }
+    } else if (story.stage === "task_flies") {
+      story.targetSpeed = 0.4;
     } else if (story.stage === "formation") {
-      story.targetSpeed = 4.2;
-      story.formationMorph = clamp(story.formationMorph + dt * 0.36, 0, 1);
-      if (story.stageTime > 4.6) {
+      story.targetSpeed = 3.6;
+      story.formationMorph = clamp(story.formationMorph + dt * 0.34, 0, 1);
+      if (story.stageTime > 4.5 && !story.voiceBusy) {
         story.stage = "ride";
         story.stageTime = 0;
       }
@@ -862,7 +943,6 @@ function animate() {
     story.targetSpeed = 0;
   }
 
-  // Toggle gentle human humming while cruising
   if (sound.hummingWanted !== shouldHum) {
     sound.setHumming(shouldHum);
     updateVoicePill();
@@ -919,9 +999,9 @@ function animate() {
 
   // Update all wildlife & mythical creatures
   deer.update(dt, t, f.pos, (pos) => {
-    const away = new THREE.Vector3().subVectors(pos, f.pos);
-    away.y = 0;
-    return away.lengthSq() > 0.01 ? away.normalize() : new THREE.Vector3(1, 0, 0);
+    tmpAway.subVectors(pos, f.pos);
+    tmpAway.y = 0;
+    return tmpAway.lengthSq() > 0.01 ? tmpAway.normalize() : f.right;
   });
   fireFalcon.update(dt, t);
   tiger.update(dt, t, f.pos, story.stage);
@@ -931,7 +1011,7 @@ function animate() {
   boat.position.y = WATER_Y + 0.08 + Math.sin(t * 1.4) * 0.05;
   boat.rotation.z = Math.sin(t * 1.1) * 0.03;
 
-  // Update particle & sky effects
+  // Particle & sky effects
   fireflies.material.uniforms.uTime.value = t;
   fireflies.material.uniforms.uAmt.value = smoothstep(0.22, 0.7, night);
 
@@ -969,10 +1049,10 @@ function animate() {
     night,
     speed: story.speed,
     nearWater: smoothstep(0.75, 0.98, story.u),
-    music: story.stage === "finale" ? 0.1 : sound.speaking ? 0.025 : 0.05,
+    music: story.stage === "finale" ? 0.1 : story.voiceBusy || sound.speaking ? 0.02 : 0.05,
   });
 
-  // Cinematic camera choreography
+  // Dedicated showcase camera framing so every creature is 100% clearly visible!
   if (!story.started) {
     desiredPos
       .copy(f.pos)
@@ -980,6 +1060,22 @@ function animate() {
       .addScaledVector(f.right, 3.2 * Math.cos(t * 0.2))
       .add(new THREE.Vector3(0, 2.3, 0));
     desiredLook.copy(f.pos).add(new THREE.Vector3(0, 1.3, 0));
+  } else if (story.stage === "task_deer") {
+    // Frame cyclist + deer herd together on the open right verge
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.8).addScaledVector(f.right, -1.8).add(new THREE.Vector3(0, 2.35, 0));
+    desiredLook.copy(f.pos).lerp(deer.centerPos, 0.62).add(new THREE.Vector3(0, 1.0, 0));
+  } else if (story.stage === "event_falcon") {
+    // Frame blazing Fire Falcon swooping low right down the road ahead of cyclist
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -7.2).addScaledVector(f.right, 1.6).add(new THREE.Vector3(0, 2.0, 0));
+    desiredLook.copy(f.pos).addScaledVector(f.tan, 12).lerp(fireFalcon.group.position, 0.6);
+  } else if (story.stage === "task_tiger") {
+    // Dramatic right-rear over-the-shoulder shot straight past headlamp at the Royal Bengal Tiger
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -4.6).addScaledVector(f.right, 2.4).add(new THREE.Vector3(0, 1.95, 0));
+    desiredLook.copy(tiger.group.position).add(new THREE.Vector3(0, 0.9, 0));
+  } else if (story.stage === "event_unicorn") {
+    // Clear showcase shot framing the luminous Unicorn cantering and rearing beside the trail
+    desiredPos.copy(f.pos).addScaledVector(f.tan, -5.2).addScaledVector(f.right, -2.0).add(new THREE.Vector3(0, 2.25, 0));
+    desiredLook.copy(unicorn.group.position).add(new THREE.Vector3(0, 1.35, 0));
   } else if (story.stage === "task_lamps" || story.stage === "countdown" || story.stage === "finale") {
     const rx = riverX(f.pos.z);
     desiredPos.set(f.pos.x + 6.5, ROAD_Y + 3.2, f.pos.z + 7.5);
@@ -988,12 +1084,8 @@ function animate() {
   } else if (story.stage === "formation") {
     desiredPos.copy(f.pos).addScaledVector(f.tan, -6.5).addScaledVector(f.right, 1.6).add(new THREE.Vector3(0, 2.2, 0));
     desiredLook.copy(formation.position).add(new THREE.Vector3(0, 1.2, 0));
-  } else if (fireFalcon.state.active) {
-    // Tilt slightly upward so the blazing Fire Falcon is dramatically framed!
-    desiredPos.copy(f.pos).addScaledVector(f.tan, -6.8).addScaledVector(f.right, 2.0).add(new THREE.Vector3(0, 2.1, 0));
-    desiredLook.copy(f.pos).addScaledVector(f.tan, 10).lerp(fireFalcon.group.position, 0.45);
   } else {
-    const sway = Math.sin(t * 0.4) * 0.9;
+    const sway = Math.sin(t * 0.4) * 0.85;
     desiredPos
       .copy(f.pos)
       .addScaledVector(f.tan, -6.2)
@@ -1002,8 +1094,8 @@ function animate() {
     desiredLook.copy(f.pos).addScaledVector(f.tan, 8).add(new THREE.Vector3(0, 1.3, 0));
   }
 
-  camPos.lerp(desiredPos, damp(2.4, dt));
-  camLook.lerp(desiredLook, damp(3.0, dt));
+  camPos.lerp(desiredPos, damp(2.6, dt));
+  camLook.lerp(desiredLook, damp(3.2, dt));
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 

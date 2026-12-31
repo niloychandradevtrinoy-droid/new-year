@@ -30,66 +30,82 @@
 
   <!-- ============ INTRO ============ -->
   <section id="intro" class="d-flex flex-column align-items-center justify-content-center text-center">
-    <div class="intro-inner">
-      <p class="eyebrow mb-3">31 December 2026 · Sundarbans</p>
-      <h1 class="display-title">The Last Ride of 2026</h1>
-      <p class="bn-sub mb-1">২০২৬-এর শেষ যাত্রা</p>
-      <p class="intro-text mt-3">
-        A journey through the mangrove forest, from the last sunset of the year to the first light of
-        <span class="gold">2027</span>. Some surprises are waiting on the way…
-      </p>
-      <p class="for-line mt-2">For <span class="js-to">Friend</span></p>
-      <div id="loading" class="mt-4">
-        <div class="spinner-border spinner-border-sm text-light opacity-50 me-2" role="status"></div>
-        <span class="small text-white-50">Growing the forest…</span>
+    <div class="intro-card">
+      <div class="intro-badge mb-3">
+        <i class="bi bi-stars me-1"></i> ৩১ ডিসেম্বর ২০২৬ · সুন্দরবন
       </div>
-      <button id="btn-begin" class="btn btn-begin mt-4 d-none">
-        <i class="bi bi-play-fill me-1"></i> Begin the journey
+      <h1 class="display-title">The Last Ride of 2026</h1>
+      <p class="bn-sub mb-2">২০২৬-এর শেষ যাত্রা</p>
+      <p class="intro-text mt-3">
+        A magical evening ride through the Sundarbans — past spotted deer, a blazing Fire Falcon,
+        the Royal Bengal Tiger, and a moonlit Unicorn — to welcome
+        <span class="gold">2027</span>.
+      </p>
+      <p class="for-line mt-2 mb-0">For <span class="js-to">Friend</span> · From <span class="js-from">Someone Special</span></p>
+      <div id="loading" class="mt-4">
+        <div class="spinner-border spinner-border-sm text-warning me-2" role="status"></div>
+        <span class="small text-white-50">Preparing the forest trail…</span>
+      </div>
+      <button id="btn-begin" class="btn btn-begin btn-begin-lg mt-4 d-none">
+        <i class="bi bi-play-fill me-1"></i> যাত্রা শুরু করুন · Begin
       </button>
-      <p class="small text-white-50 mt-3 mb-0"><i class="bi bi-headphones me-1"></i>Best with sound on</p>
+      <div class="intro-hints d-flex flex-wrap justify-content-center gap-3 mt-4 small text-white-50">
+        <span><i class="bi bi-headphones me-1 text-warning"></i>হেডফোন ব্যবহার করুন</span>
+        <span><i class="bi bi-lightning-charge me-1 text-warning"></i>৬০ FPS অপটিমাইজড</span>
+      </div>
     </div>
   </section>
 
   <!-- ============ HUD ============ -->
   <div id="hud" class="hud-hidden">
-    <div class="hud-top d-flex justify-content-between align-items-start">
-      <div class="chapter-card">
-        <div class="chapter-num" id="chapter-num">Chapter I</div>
-        <div class="chapter-title" id="chapter-title">Golden Hour</div>
+    <div class="journey">
+      <div class="journey-track"><div class="journey-fill" id="journey-fill"></div></div>
+      <div class="journey-milestones" aria-hidden="true">
+        <span class="ms-dot reached" data-ms="start" style="left: 1%" title="Start">🚲</span>
+        <span class="ms-dot" data-ms="deer" style="left: 15%" title="Spotted Deer">🦌</span>
+        <span class="ms-dot" data-ms="falcon" style="left: 29%" title="Fire Falcon">🦅</span>
+        <span class="ms-dot" data-ms="tiger" style="left: 43%" title="Royal Bengal Tiger">🐯</span>
+        <span class="ms-dot" data-ms="unicorn" style="left: 58%" title="Unicorn">🦄</span>
+        <span class="ms-dot" data-ms="flies" style="left: 72%" title="Wish-flies">✨</span>
+        <span class="ms-dot" data-ms="lamps" style="left: 93%" title="River Lamps">🏮</span>
+        <span class="ms-dot" data-ms="midnight" style="left: 99%" title="2027">🎆</span>
       </div>
-      <div class="d-flex align-items-center gap-2">
-        <div id="voice-pill" class="voice-pill d-none"><i class="bi bi-music-note-beamed me-1"></i><span id="voice-label">গুনগুনিয়ে গাইছে...</span></div>
-        <div class="clock-pill"><i class="bi bi-clock me-1"></i><span id="clock">17:30</span></div>
+      <i class="bi bi-bicycle journey-bike" id="journey-bike"></i>
+    </div>
+
+    <div class="hud-top d-flex flex-wrap justify-content-between align-items-start gap-2">
+      <div class="chapter-card">
+        <div class="chapter-num" id="chapter-num">অধ্যায় ১ · Chapter I</div>
+        <div class="chapter-title" id="chapter-title">সোনালি বিকেল</div>
+      </div>
+
+      <div class="hud-controls d-flex flex-wrap align-items-center gap-2">
+        <div id="voice-pill" class="voice-pill d-none">
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span id="voice-label">গুনগুনিয়ে গাইছে...</span>
+        </div>
+        <div class="clock-pill"><i class="bi bi-clock me-1 text-warning"></i><span id="clock">17:45</span></div>
+        <button id="btn-quality" class="btn btn-pill" title="Toggle 60 FPS / HD">
+          <i class="bi bi-speedometer2 me-1"></i><span id="quality-label">60 FPS</span>
+        </button>
         <button id="btn-sound" class="btn btn-icon" title="Sound"><i class="bi bi-volume-up"></i></button>
         <button id="btn-quests" class="btn btn-icon" title="Journey tasks"><i class="bi bi-list-check"></i></button>
         <button class="btn btn-icon" title="Personalize" data-bs-toggle="modal" data-bs-target="#customizeModal"><i class="bi bi-pencil"></i></button>
       </div>
     </div>
 
-    <div class="journey">
-      <div class="journey-track"><div class="journey-fill" id="journey-fill"></div></div>
-      <i class="bi bi-bicycle journey-bike" id="journey-bike"></i>
-      <i class="bi bi-stars journey-end"></i>
-    </div>
-
-    <aside id="quests" class="quests">
-      <div class="quests-head">Journey</div>
+    <aside id="quests" class="quests closed">
+      <div class="quests-head"><i class="bi bi-compass me-1"></i>যাত্রাপথের ধাপ</div>
       <ol id="quest-list" class="list-unstyled mb-0"></ol>
     </aside>
   </div>
 
-  <!-- subtitles -->
-  <div id="subtitle" class="subtitle">
-    <div class="sub-en" id="sub-en"></div>
-    <div class="sub-bn" id="sub-bn"></div>
-  </div>
-
-  <!-- task prompt -->
+  <!-- compact task prompt (docked cleanly above subtitles so center screen stays clear!) -->
   <div id="task" class="task-card">
     <div class="d-flex align-items-center gap-3">
       <div class="task-icon" id="task-icon"><i class="bi bi-stars"></i></div>
-      <div class="flex-grow-1">
-        <div class="task-label">Task</div>
+      <div class="flex-grow-1 min-w-0">
+        <div class="task-label">করণীয় · TASK</div>
         <div class="task-text" id="task-text">…</div>
         <div class="progress task-progress mt-2" role="progressbar">
           <div class="progress-bar" id="task-progress" style="width: 0%"></div>
@@ -99,32 +115,39 @@
     </div>
   </div>
 
+  <!-- subtitles -->
+  <div id="subtitle" class="subtitle">
+    <div class="sub-speaker" id="sub-speaker"><i class="bi bi-mic-fill me-1"></i>রাইডার</div>
+    <div class="sub-bn" id="sub-bn"></div>
+    <div class="sub-en" id="sub-en"></div>
+  </div>
+
   <!-- countdown -->
   <div id="countdown" class="countdown"></div>
 
-  <!-- final wish -->
+  <!-- final wish postcard -->
   <section id="finale" class="finale">
-    <p class="eyebrow mb-2">00:00 · 1 January 2027</p>
+    <div class="intro-badge mb-3">00:00 · ১ জানুয়ারি ২০২৭</div>
     <h2 class="finale-title">Happy New Year</h2>
     <div class="finale-year">2027</div>
     <p class="bn-sub">শুভ নববর্ষ ২০২৭</p>
     <p class="finale-to mt-3">Dear <span class="js-to">Friend</span>,</p>
     <p class="finale-msg" id="finale-msg">May this year carry you like a calm river — through quiet forests, past every fear, towards a sky full of light.</p>
     <p class="finale-from">— with love, <span class="js-from">Someone Special</span></p>
-    <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
-      <button id="btn-replay" class="btn btn-ghost"><i class="bi bi-arrow-repeat me-1"></i>Ride again</button>
-      <button class="btn btn-ghost" data-bs-toggle="modal" data-bs-target="#customizeModal"><i class="bi bi-send me-1"></i>Send to someone</button>
-      <button id="btn-close-finale" class="btn btn-begin"><i class="bi bi-stars me-1"></i>Watch the sky</button>
+    <div class="d-flex flex-wrap justify-content-center gap-2 mt-4">
+      <button id="btn-replay" class="btn btn-ghost"><i class="bi bi-arrow-repeat me-1"></i>আবার দেখুন</button>
+      <button class="btn btn-ghost" data-bs-toggle="modal" data-bs-target="#customizeModal"><i class="bi bi-send me-1"></i>অন্যকে পাঠান</button>
+      <button id="btn-close-finale" class="btn btn-begin"><i class="bi bi-stars me-1"></i>আকাশ দেখুন</button>
     </div>
   </section>
-  <div id="sky-hint" class="sky-hint"><i class="bi bi-hand-index me-1"></i>Tap the sky to launch fireworks</div>
+  <div id="sky-hint" class="sky-hint"><i class="bi bi-hand-index me-1"></i>আকাশে ট্যাপ করে আতশবাজি ফোটান</div>
 
   <!-- personalize modal -->
   <div class="modal fade" id="customizeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content glass-modal">
         <div class="modal-header border-0 pb-0">
-          <h5 class="modal-title"><i class="bi bi-envelope-heart me-2"></i>Make it personal</h5>
+          <h5 class="modal-title"><i class="bi bi-envelope-heart me-2 text-warning"></i>Make it personal</h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">

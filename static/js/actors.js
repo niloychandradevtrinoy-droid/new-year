@@ -435,14 +435,20 @@ function deerTexture() {
 
 export function createDeerHerd(scene, positions, heightFn) {
   const rand = mulberry32(77);
-  const coat = new THREE.MeshStandardMaterial({ map: deerTexture(), roughness: 0.85 });
+  const coat = new THREE.MeshStandardMaterial({
+    map: deerTexture(),
+    emissive: 0x241206,
+    emissiveIntensity: 0.35,
+    roughness: 0.82,
+  });
   const dark = new THREE.MeshStandardMaterial({ color: 0x3a2414, roughness: 0.8 });
   const antlerMat = new THREE.MeshStandardMaterial({ color: 0xcdb895, roughness: 0.7 });
   const herd = [];
+  const centerPos = new THREE.Vector3();
 
   positions.forEach((pos, idx) => {
     const g = new THREE.Group();
-    const s = 0.85 + rand() * 0.25;
+    const s = 1.15 + rand() * 0.2;
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.62, 6, 12), coat);
     body.rotation.z = Math.PI / 2;
     body.position.y = 0.88;
@@ -509,8 +515,21 @@ export function createDeerHerd(scene, positions, heightFn) {
     g.rotation.y = rand() * Math.PI * 2;
     g.traverse((o) => o.isMesh && (o.castShadow = true));
     scene.add(g);
+    centerPos.add(g.position);
     herd.push({ g, neckG, legs, phase: rand() * 10, state: "graze", runDir: new THREE.Vector3(), t: 0, speed: 0 });
   });
+  if (positions.length > 0) centerPos.multiplyScalar(1 / positions.length);
+
+  function triggerRun(awayFromRoad) {
+    for (let k = 0; k < herd.length; k++) {
+      const d = herd[k];
+      if (d.state === "run" || d.state === "gone") continue;
+      d.state = "run";
+      d.runDir.copy(awayFromRoad(d.g.position));
+      d.g.rotation.y = Math.atan2(-d.runDir.z, d.runDir.x);
+      d.t = 0;
+    }
+  }
 
   function update(dt, time, bikePos, awayFromRoad) {
     for (let k = 0; k < herd.length; k++) {
@@ -518,20 +537,17 @@ export function createDeerHerd(scene, positions, heightFn) {
       if (!d.g.visible) continue;
       const dist = d.g.position.distanceTo(bikePos);
       if (d.state === "graze") {
-        d.neckG.rotation.z = -0.9 + Math.max(0, Math.sin(time * 0.6 + d.phase)) * 0.9;
-        if (dist < 26) {
+        d.neckG.rotation.z = -0.75 + Math.max(0, Math.sin(time * 0.8 + d.phase)) * 0.9;
+        if (dist < 28) {
           d.state = "alert";
           d.t = 0;
         }
       } else if (d.state === "alert") {
         d.t += dt;
-        d.neckG.rotation.z += (0.15 - d.neckG.rotation.z) * Math.min(1, dt * 6);
-        if (d.t > 1.2 + d.phase * 0.06 && dist < 16) {
-          d.state = "run";
-          d.runDir.copy(awayFromRoad(d.g.position));
-          d.g.rotation.y = Math.atan2(-d.runDir.z, d.runDir.x);
-          d.t = 0;
-        }
+        d.neckG.rotation.z += (0.18 - d.neckG.rotation.z) * Math.min(1, dt * 5);
+        // Gently face the cyclist so they look alive and unmistakable
+        const targetYaw = Math.atan2(-(bikePos.z - d.g.position.z), bikePos.x - d.g.position.x);
+        d.g.rotation.y += (targetYaw - d.g.rotation.y) * Math.min(1, dt * 1.8);
       } else if (d.state === "run") {
         d.t += dt;
         d.speed = Math.min(7.5, d.speed + dt * 10);
@@ -549,7 +565,7 @@ export function createDeerHerd(scene, positions, heightFn) {
       }
     }
   }
-  return { herd, update };
+  return { herd, centerPos, triggerRun, update };
 }
 
 /* ------------------------------------------------------------------ */
@@ -596,24 +612,35 @@ function makeTigerTexture() {
 export function createTiger(scene, anchorFrame, heightFn) {
   const g = new THREE.Group();
   const furTex = makeTigerTexture();
-  const furMat = new THREE.MeshStandardMaterial({ map: furTex, roughness: 0.82, metalness: 0.02 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf4e6d0, roughness: 0.85 });
+  const furMat = new THREE.MeshStandardMaterial({
+    map: furTex,
+    emissive: 0x381905,
+    emissiveIntensity: 0.45,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xf4e6d0, emissive: 0x22160a, emissiveIntensity: 0.25, roughness: 0.82 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x18100c, roughness: 0.7 });
   const noseMat = new THREE.MeshStandardMaterial({ color: 0x9c4a4a, roughness: 0.55 });
   const eyeMat = new THREE.MeshStandardMaterial({
     color: 0xffd260,
     emissive: 0xffb020,
-    emissiveIntensity: 0.5,
+    emissiveIntensity: 0.8,
     roughness: 0.15,
   });
 
-  // Start hidden inside left mangrove edge, prowl out to edge of dirt trail
-  const startPos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -11.5);
-  const edgePos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -3.9);
-  const retreatPos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -13.0).addScaledVector(anchorFrame.tan, 4.0);
+  // Start inside cleared pocket already partially visible, prowl right up to road edge!
+  const startPos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -5.2).addScaledVector(anchorFrame.tan, 8.0);
+  const edgePos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -2.0).addScaledVector(anchorFrame.tan, 7.5);
+  const retreatPos = anchorFrame.pos.clone().addScaledVector(anchorFrame.right, -11.5).addScaledVector(anchorFrame.tan, 10.0);
   startPos.y = heightFn(startPos.x, startPos.z);
   edgePos.y = heightFn(edgePos.x, edgePos.z);
   retreatPos.y = heightFn(retreatPos.x, retreatPos.z);
+
+  const tigerLight = new THREE.PointLight(0xffb56b, 14, 18, 1.8);
+  tigerLight.position.set(1.2, 2.1, 0.8);
+  tigerLight.visible = false;
+  g.add(tigerLight);
 
   const bodyPivot = new THREE.Group();
   g.add(bodyPivot);
@@ -759,7 +786,7 @@ export function createTiger(scene, anchorFrame, heightFn) {
   }
 
   g.position.copy(startPos);
-  g.scale.setScalar(1.18);
+  g.scale.setScalar(1.28);
   scene.add(g);
 
   const st = { glow: 0, target: 0, retreating: false, prowl: 0, walkPhase: 0, retreatT: 0 };
@@ -767,12 +794,13 @@ export function createTiger(scene, anchorFrame, heightFn) {
 
   function update(dt, time, bikePos, activeStage) {
     const dist = g.position.distanceTo(bikePos);
-    const active = st.target > 0.1 || activeStage === "task_tiger" || (dist < 32 && !st.retreating);
+    const active = st.target > 0.1 || activeStage === "task_tiger" || (dist < 26 && !st.retreating);
+    tigerLight.visible = (activeStage === "task_tiger" || (dist < 24 && !st.retreating));
 
     // Glow intensity for piercing amber eyes
-    const desiredGlow = st.retreating ? 0 : active ? 1 : 0.15;
+    const desiredGlow = st.retreating ? 0 : active ? 1 : 0.25;
     st.glow += (desiredGlow - st.glow) * Math.min(1, dt * 2.5);
-    eyeMat.emissiveIntensity = 0.5 + st.glow * 7.5;
+    eyeMat.emissiveIntensity = 0.8 + st.glow * 7.5;
 
     // Blink naturally
     const blink = Math.sin(time * 1.15) > 0.985 ? 0.12 : 0.72;
@@ -781,7 +809,7 @@ export function createTiger(scene, anchorFrame, heightFn) {
 
     let moveAmt = 0;
     if (st.retreating) {
-      st.retreatT = Math.min(1, st.retreatT + dt * 0.28);
+      st.retreatT = Math.min(1, st.retreatT + dt * 0.34);
       g.position.lerpVectors(edgePos, retreatPos, smoothstep(0, 1, st.retreatT));
       g.position.y = heightFn(g.position.x, g.position.z);
       const yaw = Math.atan2(-(retreatPos.z - edgePos.z), retreatPos.x - edgePos.x);
@@ -789,8 +817,8 @@ export function createTiger(scene, anchorFrame, heightFn) {
       moveAmt = st.retreatT < 0.95 ? 1 : 0;
     } else if (active) {
       const prevProwl = st.prowl;
-      st.prowl = Math.min(1, st.prowl + dt * 0.22);
-      moveAmt = st.prowl < 0.98 ? (st.prowl - prevProwl) / Math.max(dt, 1e-4) * 3.5 : 0;
+      st.prowl = Math.min(1, st.prowl + dt * 0.45);
+      moveAmt = st.prowl < 0.98 ? (st.prowl - prevProwl) / Math.max(dt, 1e-4) * 2.6 : 0;
       g.position.lerpVectors(startPos, edgePos, smoothstep(0, 1, st.prowl));
       g.position.y = heightFn(g.position.x, g.position.z);
       // Face toward rider smoothly
@@ -900,20 +928,20 @@ export function createFireFalcon(scene) {
   const bodyMat = new THREE.MeshStandardMaterial({
     color: 0xcc3018,
     emissive: 0xff4e0e,
-    emissiveIntensity: 1.4,
-    roughness: 0.38,
+    emissiveIntensity: 2.0,
+    roughness: 0.35,
   });
   const wingMat = new THREE.MeshStandardMaterial({
     color: 0xff7e14,
     emissive: 0xff5a00,
-    emissiveIntensity: 2.0,
-    roughness: 0.35,
+    emissiveIntensity: 2.8,
+    roughness: 0.32,
     side: THREE.DoubleSide,
   });
   const tipMat = new THREE.MeshStandardMaterial({
     color: 0xffe484,
     emissive: 0xffca3a,
-    emissiveIntensity: 2.8,
+    emissiveIntensity: 3.5,
     side: THREE.DoubleSide,
   });
 
@@ -1043,7 +1071,7 @@ export function createFireFalcon(scene) {
   scene.add(embers);
 
   g.visible = false;
-  g.scale.setScalar(1.38);
+  g.scale.setScalar(1.75);
   scene.add(g);
 
   const st = { active: false, t: 0, curve: null };
@@ -1071,12 +1099,13 @@ export function createFireFalcon(scene) {
     bankRoll = 0;
     g.visible = true;
     glow.visible = true;
+    // Dramatic low swoop directly down the open road corridor in front of cyclist & camera!
     const pts = [
-      origin.clone().addScaledVector(tan, -8).addScaledVector(right, -18).add(new THREE.Vector3(0, 12, 0)),
-      origin.clone().addScaledVector(tan, 8).addScaledVector(right, -4).add(new THREE.Vector3(0, 5.2, 0)),
-      origin.clone().addScaledVector(tan, 22).addScaledVector(right, 5).add(new THREE.Vector3(0, 4.4, 0)),
-      origin.clone().addScaledVector(tan, 34).addScaledVector(right, -3).add(new THREE.Vector3(0, 7.6, 0)),
-      origin.clone().addScaledVector(tan, 52).addScaledVector(right, 14).add(new THREE.Vector3(0, 17, 0)),
+      origin.clone().addScaledVector(tan, 28).addScaledVector(right, -8).add(new THREE.Vector3(0, 10.5, 0)),
+      origin.clone().addScaledVector(tan, 12).addScaledVector(right, 1.5).add(new THREE.Vector3(0, 3.2, 0)),
+      origin.clone().addScaledVector(tan, 6).addScaledVector(right, -3.5).add(new THREE.Vector3(0, 3.6, 0)),
+      origin.clone().addScaledVector(tan, 24).addScaledVector(right, 5).add(new THREE.Vector3(0, 7.2, 0)),
+      origin.clone().addScaledVector(tan, 42).add(new THREE.Vector3(0, 16, 0)),
     ];
     st.curve = new THREE.CatmullRomCurve3(pts);
   }
@@ -1107,7 +1136,7 @@ export function createFireFalcon(scene) {
 
     if (!st.active || !st.curve) return;
 
-    st.t += dt / 8.2;
+    st.t += dt / 6.0;
     if (st.t >= 1) {
       st.active = false;
       g.visible = false;
@@ -1178,10 +1207,10 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
   const g = new THREE.Group();
   const coat = new THREE.MeshStandardMaterial({
     color: 0xf4f8ff,
-    emissive: 0x3b5998,
-    emissiveIntensity: 0.35,
-    roughness: 0.32,
-    metalness: 0.12,
+    emissive: 0x4a7ab5,
+    emissiveIntensity: 0.55,
+    roughness: 0.3,
+    metalness: 0.14,
   });
   const maneMat = new THREE.MeshStandardMaterial({
     color: 0xaee8ff,
@@ -1337,42 +1366,43 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
   );
   g.add(stardust);
 
-  // Curved path: emerge from right clearing -> parallel trot/canter -> rearing salute -> glide back
+  // Curved path right through the open cleared pocket alongside the road!
   const pathPts = [
-    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 13.5).addScaledVector(anchorFrame.tan, -5),
-    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 6.2).addScaledVector(anchorFrame.tan, 1),
-    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 5.4).addScaledVector(anchorFrame.tan, 8),
-    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 12.5).addScaledVector(anchorFrame.tan, 16),
+    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 6.5).addScaledVector(anchorFrame.tan, 4),
+    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 2.6).addScaledVector(anchorFrame.tan, 9),
+    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 2.5).addScaledVector(anchorFrame.tan, 11),
+    anchorFrame.pos.clone().addScaledVector(anchorFrame.right, 8.5).addScaledVector(anchorFrame.tan, 18),
   ];
   pathPts.forEach((p) => (p.y = heightFn(p.x, p.z)));
   const path = new THREE.CatmullRomCurve3(pathPts);
 
   g.position.copy(pathPts[0]);
-  g.scale.setScalar(1.12);
+  g.scale.setScalar(1.28);
   scene.add(g);
 
   const st = { started: false, t: 0, phase: "idle" }; // idle | enter | rear | exit | done
   const _pos = new THREE.Vector3();
   const _tan = new THREE.Vector3();
 
+  function trigger() {
+    if (st.started) return;
+    st.started = true;
+    st.phase = "enter";
+    st.t = 0;
+  }
+
   function update(dt, time, bikePos) {
     const dist = g.position.distanceTo(bikePos);
-    const showLight = dist < 38 && st.phase !== "done";
+    const showLight = (dist < 42 || st.phase === "enter" || st.phase === "rear") && st.phase !== "done";
     auraLight.visible = showLight;
-    if (showLight) auraLight.intensity = 10 + Math.sin(time * 3.4) * 3.2;
+    if (showLight) auraLight.intensity = 12 + Math.sin(time * 3.4) * 3.5;
 
-    if (dist > 55 && !st.started) return;
+    if (dist > 60 && !st.started) return;
 
     stardust.rotation.y = time * 0.48;
     tailSegs[0].rotation.z = Math.sin(time * 3.2) * 0.12;
     tailSegs[1].rotation.z = Math.sin(time * 3.2 - 0.8) * 0.2;
     tailSegs[2].rotation.z = Math.sin(time * 3.2 - 1.6) * 0.28;
-
-    if (!st.started && dist < 34) {
-      st.started = true;
-      st.phase = "enter";
-      st.t = 0;
-    }
 
     let canterAmt = 0;
     if (st.phase === "enter") {
@@ -1443,5 +1473,5 @@ export function createUnicorn(scene, anchorFrame, heightFn) {
     }
   }
 
-  return { group: g, update, state: st };
+  return { group: g, trigger, update, state: st };
 }

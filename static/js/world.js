@@ -83,7 +83,7 @@ function noiseCanvas(w, h, draw) {
 }
 
 export function createTerrain(scene, heightFn) {
-  const W = 230, D = 460, SX = 115, SZ = 230;
+  const W = 230, D = 460, SX = 64, SZ = 110;
   const geo = new THREE.PlaneGeometry(W, D, SX, SZ);
   geo.rotateX(-Math.PI / 2);
   geo.translate(-20, 0, -155);
@@ -122,7 +122,7 @@ export function createTerrain(scene, heightFn) {
   detail.repeat.set(90, 290);
   detail.colorSpace = THREE.SRGBColorSpace;
 
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, map: detail });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detail });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -130,7 +130,7 @@ export function createTerrain(scene, heightFn) {
 }
 
 export function createRoadMesh(scene, road) {
-  const N = 1400, width = 3.3;
+  const N = 260, width = 3.6;
   const positions = [], uvs = [], indices = [];
   const up = new THREE.Vector3(0, 1, 0);
   let vAcc = 0;
@@ -142,8 +142,8 @@ export function createRoadMesh(scene, road) {
     const side = new THREE.Vector3().crossVectors(tan, up).normalize();
     if (prev) vAcc += p.distanceTo(prev);
     prev = p;
-    for (let s = 0; s <= 4; s++) {
-      const u = s / 4;
+    for (let s = 0; s <= 2; s++) {
+      const u = s / 2;
       const off = (u - 0.5) * width;
       const edge = Math.abs(u - 0.5) * 2;
       positions.push(p.x + side.x * off, ROAD_Y + 0.025 - edge * edge * 0.05, p.z + side.z * off);
@@ -151,8 +151,8 @@ export function createRoadMesh(scene, road) {
     }
   }
   for (let i = 0; i < N; i++)
-    for (let s = 0; s < 4; s++) {
-      const a = i * 5 + s, b = a + 5;
+    for (let s = 0; s < 2; s++) {
+      const a = i * 3 + s, b = a + 3;
       indices.push(a, b, a + 1, b, b + 1, a + 1);
     }
   const geo = new THREE.BufferGeometry();
@@ -196,7 +196,7 @@ export function createRoadMesh(scene, road) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 });
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -480,7 +480,7 @@ function mangroveTemplate(rand) {
   const top = new THREE.Vector3(bend, H + 0.5, 0);
   const clusters = [top.clone().add(new THREE.Vector3(0, 0.6, 0))];
   const up = new THREE.Vector3(0, 1, 0);
-  const nb = 3 + Math.floor(rand() * 3);
+  const nb = 3;
   for (let b = 0; b < nb; b++) {
     const y = H * (0.55 + rand() * 0.35) + 0.5;
     const t = (y - 0.5) / H;
@@ -496,7 +496,7 @@ function mangroveTemplate(rand) {
     clusters.push(start.clone().addScaledVector(dir, len));
   }
   // stilt / prop roots
-  const nr = 6 + Math.floor(rand() * 4);
+  const nr = 4;
   for (let r = 0; r < nr; r++) {
     const ang = (r / nr) * Math.PI * 2 + rand() * 0.5;
     const sy = 0.7 + rand() * 1.1;
@@ -506,7 +506,7 @@ function mangroveTemplate(rand) {
       new THREE.Vector3(Math.cos(ang) * reach * 0.55, sy + 0.25, Math.sin(ang) * reach * 0.55),
       new THREE.Vector3(Math.cos(ang) * reach, -0.4, Math.sin(ang) * reach)
     );
-    wood.push(prep(new THREE.TubeGeometry(c, 7, 0.032 + rand() * 0.02, 4, false)));
+    wood.push(prep(new THREE.TubeGeometry(c, 4, 0.032 + rand() * 0.02, 3, false)));
   }
   const woodGeo = mergeGeometries(wood);
   woodGeo.computeVertexNormals();
@@ -514,10 +514,10 @@ function mangroveTemplate(rand) {
   // foliage cards with spherical normals
   const cards = [];
   clusters.forEach((cc, ci) => {
-    const n = ci === 0 ? 9 : 6;
+    const n = ci === 0 ? 6 : 4;
     const rad = ci === 0 ? 1.4 : 1.1;
     for (let k = 0; k < n; k++) {
-      const s = 1.5 + rand() * 1.0;
+      const s = 1.8 + rand() * 0.9;
       const pl = new THREE.PlaneGeometry(s, s);
       const off = new THREE.Vector3((rand() - 0.5) * 2, (rand() - 0.35) * 1.2, (rand() - 0.5) * 2).multiplyScalar(rad);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI));
@@ -537,10 +537,10 @@ function mangroveTemplate(rand) {
 
 function nipaTemplate(rand) {
   const fronds = [];
-  const n = 7;
+  const n = 5;
   for (let i = 0; i < n; i++) {
     const L = 2.6 + rand() * 1.6;
-    const pl = new THREE.PlaneGeometry(0.55, L, 1, 4);
+    const pl = new THREE.PlaneGeometry(0.6, L, 1, 3);
     pl.translate(0, L / 2, 0);
     const p = pl.attributes.position;
     const elev = 0.35 + rand() * 0.6; // radians from vertical
@@ -561,23 +561,22 @@ function nipaTemplate(rand) {
 /* ------------------------------------------------------------------ */
 /*  FOREST SCATTER                                                     */
 /* ------------------------------------------------------------------ */
-export function createForest(scene, road, heightFn, lowPower) {
+export function createForest(scene, road, heightFn, lowPower, clearings = []) {
   const rand = mulberry32(2027);
   const group = new THREE.Group();
   scene.add(group);
 
   const leafTex = leafClusterTexture(rand);
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x3f342b, roughness: 1 });
-  const leafMat = new THREE.MeshStandardMaterial({
+  const barkMat = new THREE.MeshLambertMaterial({ color: 0x3f342b });
+  const leafMat = new THREE.MeshLambertMaterial({
     map: leafTex,
     alphaTest: 0.45,
     side: THREE.DoubleSide,
-    roughness: 0.85,
     color: 0xffffff,
   });
 
   const VARIANTS = 4;
-  const total = lowPower ? 260 : 440;
+  const total = lowPower ? 130 : 200;
   const templates = Array.from({ length: VARIANTS }, () => mangroveTemplate(rand));
   const placements = templates.map(() => []);
 
@@ -586,22 +585,31 @@ export function createForest(scene, road, heightFn, lowPower) {
   const s = new THREE.Vector3();
   const pV = new THREE.Vector3();
   const yAxis = new THREE.Vector3(0, 1, 0);
-  const blocked = (x, z, r) => road.distance(x, z) < r;
+  const inClearing = (x, z, pad = 0) => {
+    for (let i = 0; i < clearings.length; i++) {
+      const c = clearings[i];
+      const dx = x - c.x, dz = z - c.z;
+      const r = c.r + pad;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  };
+  const blocked = (x, z, r) => road.distance(x, z) < r || inClearing(x, z);
 
   let tries = 0;
   let placed = 0;
-  while (placed < total && tries < total * 12) {
+  while (placed < total && tries < total * 14) {
     tries++;
     const sp = road.samples[Math.floor(rand() * road.samples.length)];
     const side = rand() < 0.5 ? -1 : 1;
     const dist = 6 + Math.pow(rand(), 1.6) * 70;
     const x = sp.x + side * dist + (rand() - 0.5) * 10;
     const z = sp.z + (rand() - 0.5) * 12;
-    if (blocked(x, z, 5.8)) continue;
+    if (blocked(x, z, 6.2)) continue;
     const h = heightFn(x, z);
     if (h < -1.2) continue;
     if (z > 45 && x > -30) continue; // keep village clear
-    const sc = 0.75 + rand() * 0.75;
+    const sc = 0.78 + rand() * 0.75;
     q.setFromAxisAngle(yAxis, rand() * Math.PI * 2);
     s.set(sc, sc * (0.85 + rand() * 0.35), sc);
     pV.set(x, h, z);
@@ -621,35 +629,34 @@ export function createForest(scene, road, heightFn, lowPower) {
       col.setHSL(0.22 + rand() * 0.07, 0.25 + rand() * 0.2, 0.55 + rand() * 0.35);
       leaves.setColorAt(i, col);
     });
-    wood.castShadow = true;
+    wood.castShadow = false;
     leaves.castShadow = false;
-    wood.receiveShadow = true;
-    leaves.receiveShadow = true;
+    wood.receiveShadow = false;
+    leaves.receiveShadow = false;
     group.add(wood, leaves);
   });
 
   // Golpata / nipa palms near water & road edges
-  const nipaMat = new THREE.MeshStandardMaterial({
+  const nipaMat = new THREE.MeshLambertMaterial({
     map: frondTexture(rand),
     alphaTest: 0.4,
     side: THREE.DoubleSide,
-    roughness: 0.9,
   });
   const nipaGeo = nipaTemplate(rand);
-  const nipaCount = lowPower ? 130 : 240;
+  const nipaCount = lowPower ? 70 : 110;
   const nipa = new THREE.InstancedMesh(nipaGeo, nipaMat, nipaCount);
   let ni = 0;
   tries = 0;
-  while (ni < nipaCount && tries < nipaCount * 15) {
+  while (ni < nipaCount && tries < nipaCount * 16) {
     tries++;
     const sp = road.samples[Math.floor(rand() * road.samples.length)];
     const side = rand() < 0.5 ? -1 : 1;
-    const x = sp.x + side * (4.6 + rand() * 30);
+    const x = sp.x + side * (4.8 + rand() * 30);
     const z = sp.z + (rand() - 0.5) * 8;
-    if (blocked(x, z, 4.4)) continue;
+    if (blocked(x, z, 4.6)) continue;
     const h = heightFn(x, z);
     if (h < -0.7 || h > 1.3) continue;
-    const sc = 0.7 + rand() * 0.7;
+    const sc = 0.72 + rand() * 0.68;
     q.setFromAxisAngle(yAxis, rand() * Math.PI * 2);
     s.set(sc, sc, sc);
     pV.set(x, Math.max(h, -0.2), z);
@@ -664,10 +671,10 @@ export function createForest(scene, road, heightFn, lowPower) {
   group.add(nipa);
 
   // pneumatophores (breathing roots poking from the mud)
-  const pnCount = lowPower ? 1100 : 2200;
+  const pnCount = lowPower ? 300 : 550;
   const pnGeo = new THREE.ConeGeometry(0.022, 0.34, 4, 1);
   pnGeo.translate(0, 0.17, 0);
-  const pn = new THREE.InstancedMesh(pnGeo, new THREE.MeshStandardMaterial({ color: 0x4a3c30, roughness: 1 }), pnCount);
+  const pn = new THREE.InstancedMesh(pnGeo, new THREE.MeshLambertMaterial({ color: 0x4a3c30 }), pnCount);
   let pi = 0;
   tries = 0;
   while (pi < pnCount && tries < pnCount * 6) {
@@ -689,26 +696,25 @@ export function createForest(scene, road, heightFn, lowPower) {
   group.add(pn);
 
   // grass / reeds along road verges
-  const grassMat = new THREE.MeshStandardMaterial({
+  const grassMat = new THREE.MeshLambertMaterial({
     map: grassTexture(rand),
     alphaTest: 0.4,
     side: THREE.DoubleSide,
-    roughness: 1,
   });
   const g1 = new THREE.PlaneGeometry(1.2, 0.8);
   g1.translate(0, 0.4, 0);
   const g2 = g1.clone().rotateY(Math.PI / 2);
   const grassGeo = mergeGeometries([g1, g2]);
-  const grassCount = lowPower ? 800 : 1500;
+  const grassCount = lowPower ? 350 : 620;
   const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
   let gi = 0;
   tries = 0;
-  while (gi < grassCount && tries < grassCount * 5) {
+  while (gi < grassCount && tries < grassCount * 6) {
     tries++;
     const sp = road.samples[Math.floor(rand() * road.samples.length)];
-    const x = sp.x + (rand() < 0.5 ? -1 : 1) * (1.9 + rand() * 9);
+    const x = sp.x + (rand() < 0.5 ? -1 : 1) * (2.0 + rand() * 9);
     const z = sp.z + (rand() - 0.5) * 6;
-    if (blocked(x, z, 1.75)) continue;
+    if (blocked(x, z, 1.9) || inClearing(x, z, -2.5)) continue;
     const h = heightFn(x, z);
     if (h < -0.1) continue;
     const sc = 0.6 + rand() * 0.9;
@@ -722,7 +728,7 @@ export function createForest(scene, road, heightFn, lowPower) {
     gi++;
   }
   grass.count = gi;
-  grass.receiveShadow = true;
+  grass.receiveShadow = false;
   group.add(grass);
 
   return group;
@@ -855,14 +861,14 @@ export function createLighting(scene) {
   scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(512, 512);
   const sc = key.shadow.camera;
-  sc.left = -20;
-  sc.right = 20;
-  sc.top = 20;
-  sc.bottom = -20;
-  sc.near = 1;
-  sc.far = 140;
+  sc.left = -12;
+  sc.right = 12;
+  sc.top = 12;
+  sc.bottom = -12;
+  sc.near = 2;
+  sc.far = 95;
   key.shadow.bias = -0.0005;
   key.shadow.normalBias = 0.04;
   scene.add(key, key.target);

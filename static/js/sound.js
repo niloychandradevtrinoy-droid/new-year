@@ -7,7 +7,13 @@ export class Soundscape {
     this.speaking = false;
     this.hummingWanted = false;
     this._currentAudio = null;
-    this._ttsCache = new Map();
+    this._voiceCache = new Map();
+    this._missingVoices = new Set();
+    this._voiceToken = 0;
+    this._silentTimer = null;
+    this._silentResolve = null;
+    this._customHumAudio = null;
+    this._customHumReady = false;
     this._humIdx = 0;
   }
 
@@ -42,13 +48,39 @@ export class Soundscape {
     this._ambient();
     this._music();
     this._initHumming();
+    this._checkCustomHumming();
+  }
+
+  async _checkCustomHumming() {
+    try {
+      const res = await fetch("/static/audio/humming.mp3");
+      if (!res.ok) return;
+      const blob = await res.blob();
+      if (!blob.size || !(blob.type || "").includes("audio")) return;
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.loop = true;
+      audio.volume = 0.24;
+      audio.muted = !this.enabled;
+      this._customHumAudio = audio;
+      this._customHumReady = true;
+      if (this.hummingWanted && !this.speaking && this.enabled) {
+        audio.play().catch(() => {});
+        if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+      }
+    } catch (_) {
+      // Custom humming file not present — acoustic Bansuri continues
+    }
   }
 
   setEnabled(on) {
     this.enabled = on;
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.2);
     if (this._currentAudio) this._currentAudio.muted = !on;
-    if (!on && window.speechSynthesis) window.speechSynthesis.cancel();
+    if (this._customHumAudio) {
+      this._customHumAudio.muted = !on;
+      if (!on) this._customHumAudio.pause();
+      else if (this.hummingWanted && !this.speaking) this._customHumAudio.play().catch(() => {});
+    }
   }
 
   _noise(sec, brown = false) {
@@ -388,7 +420,7 @@ export class Soundscape {
     const stepHum = () => {
       if (!this.ctx) return;
       const [freq, dur] = melody[this._humIdx++ % melody.length];
-      if (this.hummingWanted && !this.speaking && this.enabled && freq > 0) {
+      if (!this._customHumReady && this.hummingWanted && !this.speaking && this.enabled && freq > 0) {
         const t = ctx.currentTime;
         const osc1 = ctx.createOscillator();
         const osc2 = ctx.createOscillator();
@@ -447,105 +479,157 @@ export class Soundscape {
 
   setHumming(on) {
     this.hummingWanted = on;
+    if (this._customHumReady && this._customHumAudio) {
+      if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+      if (on && !this.speaking && this.enabled) {
+        this._customHumAudio.play().catch(() => {});
+      } else {
+        this._customHumAudio.pause();
+      }
+      return;
+    }
     if (this.ctx && this.humGain) {
       const target = on && !this.speaking ? 0.22 : 0;
       this.humGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
     }
   }
 
-  /* ---- Background preloader for instant natural Bengali voice ---- */
-  async preloadBangla(lines = []) {
-    if (!Array.isArray(lines) || !lines.length) return;
-    const queue = lines.filter((line) => line && !this._ttsCache.has(line));
+  /* ---- Quiet background preloader for custom /static/audio/{id}.mp3 files ---- */
+  async preloadVoices(ids = []) {
+    if (!Array.isArray(ids) || !ids.length) return;
+    const queue = ids.filter((id) => id && !this._voiceCache.has(id) && !this._missingVoices.has(id));
     const worker = async () => {
       while (queue.length > 0) {
-        const text = queue.shift();
-        if (!text || this._ttsCache.has(text)) continue;
+        const id = queue.shift();
+        if (!id || this._voiceCache.has(id) || this._missingVoices.has(id)) continue;
         try {
-          const ctrl = new AbortController();
-          const to = setTimeout(() => ctrl.abort(), 8000);
-          const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
-          clearTimeout(to);
-          if (!res.ok) continue;
+          const res = await fetch(`/static/audio/${id}.mp3`);
+          if (!res.ok) {
+            this._missingVoices.add(id);
+            continue;
+          }
           const blob = await res.blob();
-          if (blob.size > 0) {
-            this._ttsCache.set(text, URL.createObjectURL(blob));
+          if (blob.size > 0 && (blob.type || "").includes("audio")) {
+            this._voiceCache.set(id, URL.createObjectURL(blob));
+          } else {
+            this._missingVoices.add(id);
           }
         } catch (_) {
-          // Silently skip; speakBangla will retry or fall back
+          this._missingVoices.add(id);
         }
       }
     };
     await Promise.all([worker(), worker()]);
   }
 
-  /* ---- Realistic Bengali human voice via /api/tts + cached playback ---- */
-  async speakBangla(text, { onStart, onEnd } = {}) {
-    if (!text) return;
-    if (this._currentAudio) {
-      this._currentAudio.pause();
-      this._currentAudio = null;
-    }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  /* ---- Play custom human Bengali MP3 (zero robotic speechSynthesis!) ---- */
+  playVoiceLine(id, fallbackText = "", { onStart, onEnd } = {}) {
+    return new Promise((resolve) => {
+      const myToken = ++this._voiceToken;
 
-    this.speaking = true;
-    if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
-    if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(0.018, this.ctx.currentTime, 0.2);
-    onStart && onStart();
+      // Cancel any previous voice line cleanly
+      if (this._currentAudio) {
+        this._currentAudio.onended = null;
+        this._currentAudio.onerror = null;
+        this._currentAudio.pause();
+        this._currentAudio = null;
+      }
+      if (this._silentTimer) {
+        clearTimeout(this._silentTimer);
+        this._silentTimer = null;
+      }
+      if (this._silentResolve) {
+        const prev = this._silentResolve;
+        this._silentResolve = null;
+        prev();
+      }
 
-    const finish = () => {
-      this.speaking = false;
-      if (this.ctx && this.humGain && this.hummingWanted) {
-        this.humGain.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.45);
-      }
-      if (this.ctx && this.musicGain) {
-        this.musicGain.gain.setTargetAtTime(0.05, this.ctx.currentTime, 0.5);
-      }
-      onEnd && onEnd();
-    };
+      this.speaking = true;
+      if (this._customHumAudio) this._customHumAudio.pause();
+      if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(0.02, this.ctx.currentTime, 0.2);
+      onStart && onStart();
 
-    if (!this.enabled) {
-      finish();
-      return;
-    }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (this._voiceToken === myToken) {
+          this.speaking = false;
+          this._currentAudio = null;
+          this._silentTimer = null;
+          this._silentResolve = null;
+          if (this.hummingWanted && this.enabled) {
+            if (this._customHumReady && this._customHumAudio) {
+              this._customHumAudio.play().catch(() => {});
+            } else if (this.ctx && this.humGain) {
+              this.humGain.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.45);
+            }
+          }
+          if (this.ctx && this.musicGain) {
+            this.ctx && this.musicGain.gain.setTargetAtTime(0.05, this.ctx.currentTime, 0.5);
+          }
+          onEnd && onEnd();
+        }
+        resolve();
+      };
 
-    try {
-      let url = this._ttsCache.get(text);
-      if (!url) {
-        const ctrl = new AbortController();
-        const to = setTimeout(() => ctrl.abort(), 8000);
-        const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
-        clearTimeout(to);
-        if (!res.ok) throw new Error("tts unavailable");
-        const blob = await res.blob();
-        if (!blob.size) throw new Error("empty audio");
-        url = URL.createObjectURL(blob);
-        this._ttsCache.set(text, url);
+      const runSilentReadingPace = (playChime = true) => {
+        if (myToken !== this._voiceToken) return finish();
+        if (playChime && this.enabled) this.chime(1.05);
+        const holdMs = Math.max(3200, Math.min(6200, (fallbackText || "").length * 68));
+        this._silentResolve = finish;
+        this._silentTimer = setTimeout(finish, holdMs);
+      };
+
+      if (!this.enabled || !id) {
+        runSilentReadingPace(false);
+        return;
       }
-      const audio = new Audio(url);
-      audio.volume = 0.96;
-      audio.muted = !this.enabled;
-      this._currentAudio = audio;
-      audio.onended = finish;
-      audio.onerror = finish;
-      await audio.play();
-    } catch (_) {
-      // Last-resort browser SpeechSynthesis fallback in Bengali
-      if (window.speechSynthesis) {
-        const utt = new SpeechSynthesisUtterance(text);
-        utt.lang = "bn-BD";
-        utt.rate = 0.94;
-        utt.pitch = 0.96;
-        const voices = window.speechSynthesis.getVoices();
-        const bn = voices.find((v) => /bn[-_]?BD/i.test(v.lang)) || voices.find((v) => /^bn/i.test(v.lang));
-        if (bn) utt.voice = bn;
-        utt.onend = finish;
-        utt.onerror = finish;
-        window.speechSynthesis.speak(utt);
-      } else {
-        finish();
+
+      const startAudio = (url) => {
+        if (myToken !== this._voiceToken) return finish();
+        const audio = new Audio(url);
+        audio.volume = 0.98;
+        audio.muted = !this.enabled;
+        this._currentAudio = audio;
+        audio.onended = finish;
+        audio.onerror = () => runSilentReadingPace(false);
+        audio.play().catch(() => runSilentReadingPace(false));
+      };
+
+      if (this._voiceCache.has(id)) {
+        startAudio(this._voiceCache.get(id));
+        return;
       }
-    }
+
+      if (this._missingVoices.has(id)) {
+        runSilentReadingPace(true);
+        return;
+      }
+
+      fetch(`/static/audio/${id}.mp3`)
+        .then(async (res) => {
+          if (!res.ok) {
+            this._missingVoices.add(id);
+            runSilentReadingPace(true);
+            return;
+          }
+          const blob = await res.blob();
+          if (!blob.size || !(blob.type || "").includes("audio")) {
+            this._missingVoices.add(id);
+            runSilentReadingPace(true);
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          this._voiceCache.set(id, url);
+          startAudio(url);
+        })
+        .catch(() => {
+          this._missingVoices.add(id);
+          runSilentReadingPace(true);
+        });
+    });
   }
 
   /* ---- Fire Falcon cry ---- */
