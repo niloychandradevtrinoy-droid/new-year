@@ -846,14 +846,14 @@ export function createVillage(scene, road, heightFn) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  LIGHTING + TIME OF DAY                                             */
+/*  LIGHTING + SHONDHA EVENING TWILIGHT THEME (সন্ধ্যার থিম)           */
 /* ------------------------------------------------------------------ */
 const KEYS = [
-  { p: 0.0, elev: 7, az: -20, top: 0x4a6fae, hor: 0xffa560, fog: 0xc98a62, key: 0xffb070, keyI: 2.6, hemi: 0.7, stars: 0, moon: 0, sunAmt: 1, exp: 0.95, fogD: 0.0105 },
-  { p: 0.22, elev: 1.5, az: -15, top: 0x34407a, hor: 0xff6b3a, fog: 0x8e5446, key: 0xff8a50, keyI: 1.6, hemi: 0.5, stars: 0.05, moon: 0.1, sunAmt: 1, exp: 0.95, fogD: 0.012 },
-  { p: 0.4, elev: -4, az: -10, top: 0x18204a, hor: 0x6a3d66, fog: 0x30294a, key: 0x8a7cc0, keyI: 0.55, hemi: 0.35, stars: 0.55, moon: 0.6, sunAmt: 0.5, exp: 1.0, fogD: 0.013 },
-  { p: 0.58, elev: -12, az: 0, top: 0x070b20, hor: 0x1c2550, fog: 0x141c36, key: 0x9fb4ff, keyI: 0.55, hemi: 0.28, stars: 1, moon: 1, sunAmt: 0, exp: 1.05, fogD: 0.012 },
-  { p: 1.0, elev: -20, az: 0, top: 0x050816, hor: 0x18204a, fog: 0x10172d, key: 0xa8bcff, keyI: 0.6, hemi: 0.26, stars: 1, moon: 1, sunAmt: 0, exp: 1.08, fogD: 0.011 },
+  { p: 0.0,  elev: 6.0,  az: -20, top: 0x3b4d8a, hor: 0xff9a52, fog: 0xd47d54, key: 0xffad66, keyI: 2.5,  hemi: 0.85, stars: 0.08, moon: 0.2,  sunAmt: 1.0,  exp: 1.0,  fogD: 0.0095 },
+  { p: 0.25, elev: 1.5,  az: -15, top: 0x2c2b66, hor: 0xf4684e, fog: 0x9e4b52, key: 0xff8a58, keyI: 1.85, hemi: 0.68, stars: 0.3,  moon: 0.45, sunAmt: 0.9,  exp: 1.02, fogD: 0.010 },
+  { p: 0.5,  elev: -1.8, az: -10, top: 0x1e1d52, hor: 0xb8476e, fog: 0x5c3054, key: 0xf09278, keyI: 1.25, hemi: 0.56, stars: 0.7,  moon: 0.8,  sunAmt: 0.55, exp: 1.06, fogD: 0.0105 },
+  { p: 0.78, elev: -4.0, az: -4,  top: 0x161846, hor: 0x7d3560, fog: 0x3b2349, key: 0xdba2b8, keyI: 1.0,  hemi: 0.48, stars: 0.95, moon: 1.0,  sunAmt: 0.28, exp: 1.08, fogD: 0.010 },
+  { p: 1.0,  elev: -5.5, az: 0,   top: 0x13163e, hor: 0x6b2f5a, fog: 0x301e42, key: 0xe6b4c8, keyI: 0.95, hemi: 0.46, stars: 1.0,  moon: 1.0,  sunAmt: 0.18, exp: 1.1,  fogD: 0.0095 },
 ];
 
 export function createLighting(scene) {
@@ -881,9 +881,9 @@ export function createLighting(scene) {
   const tmpFog = new THREE.Color();
   const tmpKey = new THREE.Color();
   const tmpWhite = new THREE.Color(0xffffff);
-  const tmpGround = new THREE.Color(0x2a2016).multiplyScalar(0.6);
-  const tmpWaterDay = new THREE.Color(0x0e1f1b);
-  const tmpWaterNight = new THREE.Color(0x050b14);
+  const tmpGround = new THREE.Color(0x36241a).multiplyScalar(0.65);
+  const tmpWaterDay = new THREE.Color(0x1f1d28);
+  const tmpWaterNight = new THREE.Color(0x16132c);
   const tmpSunUpVec = new THREE.Vector3();
   const state = { sunDir: new THREE.Vector3(), keyDir: new THREE.Vector3(), night: 0 };
   const sampleOut = {

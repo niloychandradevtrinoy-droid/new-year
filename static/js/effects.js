@@ -763,6 +763,7 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
   const pool = [];
   let cursor = 0;
   let activeCount = 0;
+  let cardScale = 1.0;
 
   for (let i = 0; i < POOL; i++) {
     const mat = new THREE.MeshBasicMaterial({
@@ -791,10 +792,18 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
     n.active = true;
     n.mesh.visible = true;
     n.mesh.position.set(x, y, z);
+    n.mesh.scale.setScalar(cardScale);
     n.mesh.material.opacity = 1;
     n.vx = (Math.random() - 0.5) * vxSpread;
     n.vy = vyMin + Math.random() * (vyMax - vyMin);
     n.vz = (Math.random() - 0.5) * vxSpread;
+  }
+
+  function setCardScale(s) {
+    cardScale = s;
+    for (let i = 0; i < POOL; i++) {
+      pool[i].mesh.scale.setScalar(s);
+    }
   }
 
   function dropFrom(worldPos, count = 1) {
@@ -861,5 +870,5 @@ export function createNoteDrop(scene, recipientName = "Friend", senderName = "So
     activeCount = rem;
   }
 
-  return { dropFrom, shower, setNames, update };
+  return { dropFrom, shower, setNames, setCardScale, update };
 }
