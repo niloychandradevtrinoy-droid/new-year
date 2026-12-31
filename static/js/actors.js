@@ -252,6 +252,15 @@ export function createCyclist(scene) {
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = 0.55;
   torso.add(scarf);
+  // fluttering gamchha tail in the wind
+  const scarfTailGeo = new THREE.PlaneGeometry(0.55, 0.14, 10, 1);
+  scarfTailGeo.translate(-0.275, 0, 0);
+  const scarfTail = new THREE.Mesh(
+    scarfTailGeo,
+    new THREE.MeshStandardMaterial({ color: 0xb8242e, roughness: 0.85, side: THREE.DoubleSide })
+  );
+  scarfTail.position.set(-0.07, 0.54, 0.04);
+  torso.add(scarfTail);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.12, 10), skin);
   neck.position.y = 0.6;
   torso.add(neck);
@@ -305,9 +314,10 @@ export function createCyclist(scene) {
   const tmp = new THREE.Vector3();
   const legPole = new THREE.Vector3(1, 0.35, 0).normalize();
 
-  const state = { crankAngle: 0, wheelAngle: 0, steer: 0, lightOn: 0, bob: 0, footDown: 0 };
+  const state = { crankAngle: 0, wheelAngle: 0, steer: 0, lightOn: 0, bob: 0, lookYaw: 0, lookPitch: 0, wave: 0, humming: 0, time: 0 };
 
   function update(dist, speed, dt) {
+    state.time += dt;
     state.wheelAngle -= dist / R;
     state.crankAngle -= dist / (R * 2.4);
     wheelR.rotation.z = state.wheelAngle;
@@ -321,11 +331,27 @@ export function createCyclist(scene) {
     pedalR.position.copy(pRight);
     pedalL.position.copy(pLeft);
 
-    // body bob with pedalling effort
+    // body bob with pedalling effort + happy hum rhythm
     const effort = THREE.MathUtils.clamp(speed / 6, 0, 1);
-    const bob = Math.abs(Math.sin(state.crankAngle)) * 0.012 * effort;
+    const bob = Math.abs(Math.sin(state.crankAngle)) * 0.015 * effort;
     rider.position.y = bob;
-    torso.rotation.x = Math.sin(state.crankAngle) * 0.03 * effort;
+    torso.rotation.x = Math.sin(state.crankAngle) * 0.038 * effort + Math.sin(state.time * 4.5) * 0.025 * state.humming;
+
+    // expressive head look & humming nod
+    headG.rotation.y += (state.lookYaw - headG.rotation.y) * Math.min(1, dt * 4.5);
+    const targetPitch = torsoTilt * 0.75 + state.lookPitch + Math.sin(state.time * 5.2) * 0.05 * state.humming;
+    headG.rotation.z += (targetPitch - headG.rotation.z) * Math.min(1, dt * 4.5);
+
+    // fluttering scarf tail
+    const sp = scarfTailGeo.attributes.position;
+    const flutter = 0.4 + effort * 1.4;
+    for (let i = 0; i < sp.count; i++) {
+      const u = Math.abs(sp.getX(i)) / 0.55;
+      sp.setZ(i, Math.sin(state.time * (9 + effort * 10) - u * 5.5) * 0.08 * u * flutter);
+      sp.setY(i, (i % 2 === 0 ? 0.07 : -0.07) + Math.cos(state.time * 7 - u * 4) * 0.04 * u * flutter - (1 - effort) * 0.22 * u);
+    }
+    sp.needsUpdate = true;
+    scarfTailGeo.computeVertexNormals();
 
     // legs
     legs.forEach((l, i) => {
@@ -342,12 +368,20 @@ export function createCyclist(scene) {
       l.foot.rotation.z = -0.15 + Math.sin(state.crankAngle + (i ? 0 : Math.PI)) * 0.15;
     });
 
-    // arms (shoulders follow torso transform)
+    // arms (shoulders follow torso transform; right arm can wave!)
     torso.updateMatrix();
     arms.forEach((a) => {
       const shoulder = new THREE.Vector3(0, 0.5, a.side * 0.17).applyMatrix4(torso.matrix);
       const grip = new THREE.Vector3(0.255, 1.02, a.side * 0.3).sub(headBot).applyAxisAngle(UP, state.steer).add(headBot);
       grip.y -= rider.position.y;
+      if (a.side === 1 && state.wave > 0.01) {
+        const wavePos = new THREE.Vector3(
+          shoulder.x + 0.15 + Math.sin(state.time * 10) * 0.12,
+          shoulder.y + 0.36 + Math.cos(state.time * 10) * 0.05,
+          shoulder.z + 0.25
+        );
+        grip.lerp(wavePos, state.wave);
+      }
       const elbowPole = new THREE.Vector3(-0.4, -1, a.side * 0.7).normalize();
       const elbow = solveIK(shoulder, grip, A1, A2, elbowPole);
       placeLimb(a.upper, shoulder, elbow);
@@ -597,4 +631,368 @@ export function createBoat(scene) {
   g.add(hook);
   scene.add(g);
   return g;
+}
+
+
+/* ------------------------------------------------------------------ */
+/*  FIRE FALCON (আগুনের বাজপাখি — blazing mythical falcon)             */
+/* ------------------------------------------------------------------ */
+export function createFireFalcon(scene) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xd9381e,
+    emissive: 0xff5a12,
+    emissiveIntensity: 1.5,
+    roughness: 0.4,
+  });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: 0xff8c1a,
+    emissive: 0xff6200,
+    emissiveIntensity: 2.2,
+    roughness: 0.35,
+    side: THREE.DoubleSide,
+  });
+  const tipMat = new THREE.MeshStandardMaterial({
+    color: 0xffe484,
+    emissive: 0xffd147,
+    emissiveIntensity: 3.0,
+    side: THREE.DoubleSide,
+  });
+
+  // streamlined raptor torso (local +x = forward)
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.72, 6, 14), bodyMat);
+  torso.rotation.z = Math.PI / 2;
+  torso.scale.set(0.85, 1, 0.8);
+  g.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), bodyMat);
+  head.position.set(0.55, 0.08, 0);
+  head.scale.set(1.2, 0.9, 0.9);
+  g.add(head);
+
+  // crest feathers
+  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.38, 5), tipMat);
+  crest.rotation.z = 1.1;
+  crest.position.set(0.38, 0.18, 0);
+  g.add(crest);
+
+  // hooked golden beak
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 6), tipMat);
+  beak.rotation.z = -Math.PI / 2 - 0.2;
+  beak.position.set(0.76, 0.04, 0);
+  g.add(beak);
+
+  // glowing eyes
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff5b0, emissiveIntensity: 8 });
+  [-1, 1].forEach((s) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeMat);
+    eye.position.set(0.62, 0.11, s * 0.11);
+    g.add(eye);
+  });
+
+  // articulated 2-segment wings
+  const wings = [-1, 1].map((side) => {
+    const rootW = new THREE.Group();
+    rootW.position.set(0.12, 0.06, side * 0.15);
+    const innerGeo = new THREE.BoxGeometry(0.58, 0.04, 0.95);
+    innerGeo.translate(-0.08, 0, side * 0.48);
+    const inner = new THREE.Mesh(innerGeo, wingMat);
+    rootW.add(inner);
+
+    const outerG = new THREE.Group();
+    outerG.position.set(0, 0, side * 0.94);
+    const outerGeo = new THREE.ConeGeometry(0.34, 1.15, 4);
+    outerGeo.rotateX(side * Math.PI / 2);
+    outerGeo.scale(1, 0.14, 1);
+    outerGeo.translate(-0.1, 0, side * 0.52);
+    const outer = new THREE.Mesh(outerGeo, tipMat);
+    outerG.add(outer);
+    rootW.add(outerG);
+    g.add(rootW);
+    return { side, rootW, outerG };
+  });
+
+  // fiery tail fan
+  const tailG = new THREE.Group();
+  tailG.position.set(-0.55, 0, 0);
+  for (let i = -2; i <= 2; i++) {
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.95 + (2 - Math.abs(i)) * 0.18, 4), i === 0 ? tipMat : wingMat);
+    plume.rotation.z = Math.PI / 2;
+    plume.rotation.y = i * 0.14;
+    plume.scale.set(1, 1, 0.25);
+    plume.position.set(-0.45, 0, i * 0.07);
+    tailG.add(plume);
+  }
+  g.add(tailG);
+
+  const glow = new THREE.PointLight(0xff7722, 18, 30, 1.8);
+  g.add(glow);
+
+  // trailing fire embers
+  const MAX = 260;
+  const ePos = new Float32Array(MAX * 3);
+  const eVel = new Float32Array(MAX * 3);
+  const eLife = new Float32Array(MAX);
+  let eCur = 0;
+  const eGeo = new THREE.BufferGeometry();
+  eGeo.setAttribute("position", new THREE.BufferAttribute(ePos, 3).setUsage(THREE.DynamicDrawUsage));
+  const eMat = new THREE.PointsMaterial({
+    color: 0xffa63a,
+    size: 0.32,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const embers = new THREE.Points(eGeo, eMat);
+  embers.frustumCulled = false;
+  scene.add(embers);
+
+  g.visible = false;
+  g.scale.setScalar(1.35);
+  scene.add(g);
+
+  const st = { active: false, t: 0, curve: null };
+
+  function trigger(origin, tan, right) {
+    st.active = true;
+    st.t = 0;
+    g.visible = true;
+    const pts = [
+      origin.clone().addScaledVector(tan, -8).addScaledVector(right, -18).add(new THREE.Vector3(0, 13, 0)),
+      origin.clone().addScaledVector(tan, 8).addScaledVector(right, -4).add(new THREE.Vector3(0, 5.2, 0)),
+      origin.clone().addScaledVector(tan, 22).addScaledVector(right, 5).add(new THREE.Vector3(0, 4.4, 0)),
+      origin.clone().addScaledVector(tan, 34).addScaledVector(right, -3).add(new THREE.Vector3(0, 7.5, 0)),
+      origin.clone().addScaledVector(tan, 52).addScaledVector(right, 14).add(new THREE.Vector3(0, 18, 0)),
+    ];
+    st.curve = new THREE.CatmullRomCurve3(pts);
+  }
+
+  const prevPos = new THREE.Vector3();
+  function update(dt, time) {
+    // update embers even after falcon exits
+    for (let i = 0; i < MAX; i++) {
+      if (eLife[i] <= 0) {
+        ePos[i * 3 + 1] = -999;
+        continue;
+      }
+      eLife[i] -= dt;
+      ePos[i * 3] += eVel[i * 3] * dt;
+      ePos[i * 3 + 1] += eVel[i * 3 + 1] * dt;
+      ePos[i * 3 + 2] += eVel[i * 3 + 2] * dt;
+    }
+
+    if (st.active && st.curve) {
+      st.t += dt / 8.5;
+      if (st.t >= 1) {
+        st.active = false;
+        g.visible = false;
+      } else {
+        prevPos.copy(g.position);
+        const p = st.curve.getPointAt(st.t);
+        const dir = st.curve.getTangentAt(st.t).normalize();
+        g.position.copy(p);
+        g.rotation.y = Math.atan2(-dir.z, dir.x);
+        g.rotation.z = Math.asin(THREE.MathUtils.clamp(dir.y, -0.8, 0.8));
+        g.rotation.x = Math.sin(time * 2.2) * 0.35;
+
+        // strong wingbeat
+        const flap = Math.sin(time * 11.5);
+        wings.forEach((w) => {
+          w.rootW.rotation.x = w.side * (flap * 0.55 + 0.08);
+          w.outerG.rotation.x = w.side * Math.sin(time * 11.5 - 0.7) * 0.45;
+        });
+        tailG.rotation.z = Math.sin(time * 6) * 0.12;
+        glow.intensity = 16 + Math.sin(time * 18) * 4;
+
+        // emit 4 fire embers per frame
+        for (let k = 0; k < 4; k++) {
+          const i = eCur++ % MAX;
+          ePos[i * 3] = p.x + (Math.random() - 0.5) * 0.6;
+          ePos[i * 3 + 1] = p.y + (Math.random() - 0.5) * 0.4;
+          ePos[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.6;
+          eVel[i * 3] = -dir.x * 1.5 + (Math.random() - 0.5) * 1.2;
+          eVel[i * 3 + 1] = 0.6 + Math.random() * 1.2;
+          eVel[i * 3 + 2] = -dir.z * 1.5 + (Math.random() - 0.5) * 1.2;
+          eLife[i] = 0.7 + Math.random() * 0.7;
+        }
+      }
+    }
+    eGeo.attributes.position.needsUpdate = true;
+  }
+
+  return { group: g, trigger, update, state: st };
+}
+
+/* ------------------------------------------------------------------ */
+/*  MYTHICAL UNICORN (মায়াবী ইউনিকর্ন — moonlit luminous unicorn)      */
+/* ------------------------------------------------------------------ */
+export function createUnicorn(scene, pos, heightFn) {
+  const g = new THREE.Group();
+  const coat = new THREE.MeshStandardMaterial({
+    color: 0xf4f8ff,
+    emissive: 0x3b5998,
+    emissiveIntensity: 0.35,
+    roughness: 0.35,
+    metalness: 0.15,
+  });
+  const maneMat = new THREE.MeshStandardMaterial({
+    color: 0xaee8ff,
+    emissive: 0x56ccf2,
+    emissiveIntensity: 1.4,
+    roughness: 0.4,
+  });
+  const hornMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5c0,
+    emissive: 0xffd76a,
+    emissiveIntensity: 3.2,
+    metalness: 0.6,
+    roughness: 0.2,
+  });
+  const hoofMat = new THREE.MeshStandardMaterial({ color: 0x99b3d1, metalness: 0.5, roughness: 0.3 });
+
+  const pivot = new THREE.Group(); // allows graceful rearing
+  g.add(pivot);
+
+  // horse torso
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.92, 8, 16), coat);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 1.28;
+  body.scale.set(1, 1, 0.85);
+  body.castShadow = true;
+  pivot.add(body);
+
+  // arched neck & head
+  const neckG = new THREE.Group();
+  neckG.position.set(0.55, 1.42, 0);
+  pivot.add(neckG);
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.55, 6, 12), coat);
+  neck.position.set(0.14, 0.28, 0);
+  neck.rotation.z = -0.45;
+  neckG.add(neck);
+
+  // flowing luminous mane along the neck
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 6), maneMat);
+    m.position.set(0.02 + i * 0.04, 0.12 + i * 0.09, 0);
+    m.rotation.z = 1.25;
+    neckG.add(m);
+  }
+
+  const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.3, 6, 12), coat);
+  head.position.set(0.36, 0.56, 0);
+  head.rotation.z = -1.15;
+  neckG.add(head);
+
+  // spiraled glowing horn!
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.62, 10), hornMat);
+  horn.position.set(0.52, 0.86, 0);
+  horn.rotation.z = -0.68;
+  neckG.add(horn);
+
+  // ears & luminous eyes
+  [-1, 1].forEach((s) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.16, 6), coat);
+    ear.position.set(0.27, 0.72, s * 0.08);
+    neckG.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), maneMat);
+    eye.position.set(0.4, 0.61, s * 0.085);
+    neckG.add(eye);
+  });
+
+  // flowing glowing tail
+  const tailG = new THREE.Group();
+  tailG.position.set(-0.68, 1.38, 0);
+  pivot.add(tailG);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(-0.22, -0.15, 0),
+    new THREE.Vector3(-0.34, -0.55, 0),
+    new THREE.Vector3(-0.46, -0.92, 0),
+  ]);
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 12, 0.075, 8, false), maneMat);
+  tailG.add(tail);
+
+  // 4 slender legs
+  const legs = [];
+  [[0.44, 1], [0.44, -1], [-0.46, 1], [-0.46, -1]].forEach(([x, sd]) => {
+    const lg = new THREE.Group();
+    lg.position.set(x, 1.15, sd * 0.15);
+    const up = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.44, 5, 10), coat);
+    up.position.y = -0.26;
+    const lo = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.48, 5, 10), coat);
+    lo.position.y = -0.74;
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.09, 8), hoofMat);
+    hoof.position.y = -1.04;
+    lg.add(up, lo, hoof);
+    pivot.add(lg);
+    legs.push(lg);
+  });
+
+  const auraLight = new THREE.PointLight(0x7be0ff, 12, 22, 1.8);
+  auraLight.position.set(0.3, 1.9, 0);
+  pivot.add(auraLight);
+
+  // shimmering stardust ring around unicorn
+  const sCount = 55;
+  const sPos = new Float32Array(sCount * 3);
+  for (let i = 0; i < sCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 0.8 + Math.random() * 1.4;
+    sPos[i * 3] = Math.cos(a) * r;
+    sPos[i * 3 + 1] = 0.4 + Math.random() * 2.2;
+    sPos[i * 3 + 2] = Math.sin(a) * r;
+  }
+  const sGeo = new THREE.BufferGeometry();
+  sGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
+  const stardust = new THREE.Points(
+    sGeo,
+    new THREE.PointsMaterial({ color: 0xbff2ff, size: 0.18, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  g.add(stardust);
+
+  g.position.copy(pos);
+  g.position.y = heightFn(pos.x, pos.z);
+  g.scale.setScalar(1.12);
+  scene.add(g);
+
+  const st = { alerted: false, rearT: 0 };
+
+  function update(dt, time, bikePos) {
+    const dist = g.position.distanceTo(bikePos);
+    stardust.rotation.y = time * 0.45;
+    tailG.rotation.z = Math.sin(time * 3.5) * 0.18;
+    auraLight.intensity = 10 + Math.sin(time * 3.2) * 3;
+
+    // face toward the rider gently
+    if (dist < 42) {
+      const dx = bikePos.x - g.position.x;
+      const dz = bikePos.z - g.position.z;
+      const targetY = Math.atan2(-dz, dx) + 0.5;
+      g.rotation.y += (targetY - g.rotation.y) * Math.min(1, dt * 1.8);
+    }
+
+    if (dist < 22 && !st.alerted) {
+      st.alerted = true;
+      st.rearT = 0;
+    }
+
+    if (st.alerted && st.rearT < 3.2) {
+      st.rearT += dt;
+      const rear = Math.sin(Math.min(st.rearT / 2.6, 1) * Math.PI);
+      pivot.rotation.z = rear * 0.42;
+      pivot.position.y = rear * 0.35;
+      legs[0].rotation.z = rear * 0.9 + Math.sin(time * 12) * 0.2 * rear;
+      legs[1].rotation.z = rear * 0.7 - Math.sin(time * 12) * 0.2 * rear;
+      neckG.rotation.z = -rear * 0.25;
+    } else {
+      pivot.rotation.z += (0 - pivot.rotation.z) * Math.min(1, dt * 3);
+      pivot.position.y += (0 - pivot.position.y) * Math.min(1, dt * 3);
+      neckG.rotation.z = Math.sin(time * 1.4) * 0.12;
+      legs[0].rotation.z = Math.sin(time * 2.2) * 0.08;
+      legs[1].rotation.z = -Math.sin(time * 2.2) * 0.08;
+    }
+  }
+
+  return { group: g, update, state: st };
 }

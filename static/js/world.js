@@ -16,14 +16,14 @@ export function riverX(z) {
 /* ------------------------------------------------------------------ */
 export function createRoad() {
   const pts = [];
-  for (let i = 0; i <= 14; i++) {
-    const z = 20 - i * 40;
-    const x = 13 * Math.sin(i * 0.9) + 6 * Math.sin(i * 2.1);
+  for (let i = 0; i <= 8; i++) {
+    const z = 20 - i * 34;
+    const x = 11 * Math.sin(i * 0.95) + 5 * Math.sin(i * 2.0);
     pts.push(new THREE.Vector3(x, ROAD_Y, z));
   }
-  pts.push(new THREE.Vector3(-16, ROAD_Y, -562));
-  pts.push(new THREE.Vector3(-28, ROAD_Y, -582));
-  pts.push(new THREE.Vector3(-37, ROAD_Y, -592));
+  pts.push(new THREE.Vector3(-16, ROAD_Y, -276));
+  pts.push(new THREE.Vector3(-28, ROAD_Y, -296));
+  pts.push(new THREE.Vector3(-37, ROAD_Y, -308));
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
   curve.arcLengthDivisions = 2000;
   const length = curve.getLength();
@@ -84,10 +84,10 @@ function noiseCanvas(w, h, draw) {
 }
 
 export function createTerrain(scene, heightFn) {
-  const W = 230, D = 740, SX = 115, SZ = 370;
+  const W = 230, D = 460, SX = 115, SZ = 230;
   const geo = new THREE.PlaneGeometry(W, D, SX, SZ);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(-20, 0, -290);
+  geo.translate(-20, 0, -155);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const cMud = new THREE.Color(0x2b2118), cWet = new THREE.Color(0x1d1712);
@@ -252,7 +252,7 @@ export function createWater(scene, lowPower) {
     fog: true,
   });
   water.rotation.x = -Math.PI / 2;
-  water.position.set(-20, WATER_Y, -290);
+  water.position.set(-20, WATER_Y, -155);
   water.material.uniforms.size.value = 6;
   scene.add(water);
   return water;
@@ -307,9 +307,14 @@ export function createSky(scene) {
         float tw = 0.6 + 0.4*sin(time*2.0 + s*90.0);
         float star = step(0.9978, s) * tw * smoothstep(0.02, 0.35, h);
         col += vec3(0.9,0.95,1.0) * star * starsAmt * 1.6;
-        // milky haze
+        // milky haze + magical emerald/violet aurora ribbons at night
         float band = exp(-pow((d.x*0.6 + d.y*0.8 - 0.35)*3.0, 2.0));
         col += vec3(0.12,0.12,0.2) * band * starsAmt * 0.35 * smoothstep(0.0, 0.4, h);
+        float aurWave = sin(d.x*6.0 + time*0.25) * 0.14 + sin(d.z*5.0 - time*0.18) * 0.1;
+        float aurBand = exp(-pow((h - 0.32 + aurWave)*6.5, 2.0));
+        float aurCurtain = 0.5 + 0.5 * sin(d.x*22.0 + d.z*14.0 + time*0.7);
+        vec3 aurCol = mix(vec3(0.12, 0.85, 0.65), vec3(0.55, 0.3, 0.95), 0.5 + 0.5*sin(d.x*4.0 + time*0.2));
+        col += aurCol * aurBand * aurCurtain * starsAmt * 0.32 * smoothstep(0.06, 0.25, h);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

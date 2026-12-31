@@ -393,3 +393,156 @@ export function createRiverLamps(scene) {
   }
   return { spawn, update, list };
 }
+
+
+/* ------------------------------------------------------------------ */
+/*  BICYCLE SPARKLE TRAIL + FLOATING MUSICAL NOTES (when humming)      */
+/* ------------------------------------------------------------------ */
+function makeNoteTexture(symbol) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  g.font = "bold 88px Georgia, serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.shadowColor = "rgba(255, 215, 120, 0.9)";
+  g.shadowBlur = 18;
+  g.fillStyle = "#ffe8a3";
+  g.fillText(symbol, 64, 68);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function createTrailFX(scene) {
+  // wheel dust / golden trail sparks
+  const MAX = 180;
+  const pos = new Float32Array(MAX * 3);
+  const vel = new Float32Array(MAX * 3);
+  const life = new Float32Array(MAX);
+  let cur = 0;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  const mat = new THREE.PointsMaterial({
+    color: 0xffd78a,
+    size: 0.16,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const dust = new THREE.Points(geo, mat);
+  dust.frustumCulled = false;
+  scene.add(dust);
+
+  // floating musical notes for humming ("gun-guniye gaan")
+  const noteTex = [makeNoteTexture("♪"), makeNoteTexture("♫")];
+  const notes = [];
+  let noteTimer = 0;
+
+  function update(dt, time, bikePos, speed, humming) {
+    if (speed > 1.5) {
+      const emitN = speed > 10 ? 3 : 1;
+      for (let k = 0; k < emitN; k++) {
+        const i = cur++ % MAX;
+        pos[i * 3] = bikePos.x + (Math.random() - 0.5) * 0.4;
+        pos[i * 3 + 1] = bikePos.y + 0.08 + Math.random() * 0.15;
+        pos[i * 3 + 2] = bikePos.z + (Math.random() - 0.5) * 0.4;
+        vel[i * 3] = (Math.random() - 0.5) * 0.7;
+        vel[i * 3 + 1] = 0.45 + Math.random() * 0.65;
+        vel[i * 3 + 2] = (Math.random() - 0.5) * 0.7;
+        life[i] = 0.65 + Math.random() * 0.45;
+      }
+    }
+    for (let i = 0; i < MAX; i++) {
+      if (life[i] <= 0) {
+        pos[i * 3 + 1] = -999;
+        continue;
+      }
+      life[i] -= dt;
+      pos[i * 3] += vel[i * 3] * dt;
+      pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
+      pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+    }
+    geo.attributes.position.needsUpdate = true;
+
+    // spawn floating musical notes when rider is humming
+    if (humming) {
+      noteTimer -= dt;
+      if (noteTimer <= 0) {
+        noteTimer = 0.65 + Math.random() * 0.45;
+        const sp = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: noteTex[Math.floor(Math.random() * noteTex.length)],
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          })
+        );
+        sp.position.set(bikePos.x + (Math.random() - 0.5) * 0.4, bikePos.y + 1.85, bikePos.z + (Math.random() - 0.5) * 0.4);
+        sp.scale.setScalar(0.45);
+        scene.add(sp);
+        notes.push({ sp, age: 0, phase: Math.random() * 6 });
+      }
+    }
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      n.age += dt;
+      n.sp.position.y += dt * 1.15;
+      n.sp.position.x += Math.sin(time * 3 + n.phase) * dt * 0.45;
+      n.sp.material.opacity = Math.max(0, 1 - n.age / 2.2);
+      n.sp.scale.setScalar(0.42 + n.age * 0.14);
+      if (n.age >= 2.2) {
+        scene.remove(n.sp);
+        n.sp.material.dispose();
+        notes.splice(i, 1);
+      }
+    }
+  }
+  return { update };
+}
+
+/* ------------------------------------------------------------------ */
+/*  SHOOTING STARS across the midnight sky                             */
+/* ------------------------------------------------------------------ */
+export function createShootingStars(scene) {
+  const stars = [];
+  let timer = 2.5;
+  const mat = new THREE.LineBasicMaterial({ color: 0xfff4d2, transparent: true, opacity: 0.9 });
+
+  function update(dt, focus, night) {
+    if (night > 0.35) {
+      timer -= dt;
+      if (timer <= 0) {
+        timer = 2.2 + Math.random() * 3.8;
+        const start = new THREE.Vector3(
+          focus.x + (Math.random() - 0.5) * 180,
+          55 + Math.random() * 45,
+          focus.z - 80 - Math.random() * 90
+        );
+        const dir = new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * (40 + Math.random() * 30), -18 - Math.random() * 14, (Math.random() - 0.5) * 20);
+        const geo = new THREE.BufferGeometry().setFromPoints([start.clone(), start.clone().addScaledVector(dir, -0.14)]);
+        const line = new THREE.Line(geo, mat.clone());
+        scene.add(line);
+        stars.push({ line, pos: start, dir, age: 0, dur: 0.85 + Math.random() * 0.4 });
+      }
+    }
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const s = stars[i];
+      s.age += dt;
+      s.pos.addScaledVector(s.dir, dt);
+      const arr = s.line.geometry.attributes.position.array;
+      arr[0] = s.pos.x; arr[1] = s.pos.y; arr[2] = s.pos.z;
+      arr[3] = s.pos.x - s.dir.x * 0.16; arr[4] = s.pos.y - s.dir.y * 0.16; arr[5] = s.pos.z - s.dir.z * 0.16;
+      s.line.geometry.attributes.position.needsUpdate = true;
+      s.line.material.opacity = Math.max(0, 1 - s.age / s.dur);
+      if (s.age >= s.dur) {
+        scene.remove(s.line);
+        s.line.geometry.dispose();
+        s.line.material.dispose();
+        stars.splice(i, 1);
+      }
+    }
+  }
+  return { update };
+}

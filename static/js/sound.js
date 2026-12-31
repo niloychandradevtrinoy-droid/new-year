@@ -4,6 +4,11 @@ export class Soundscape {
     this.ctx = null;
     this.enabled = true;
     this.dayAmt = 1;
+    this.speaking = false;
+    this.hummingWanted = false;
+    this._currentAudio = null;
+    this._ttsCache = new Map();
+    this._humIdx = 0;
   }
 
   init() {
@@ -36,11 +41,14 @@ export class Soundscape {
 
     this._ambient();
     this._music();
+    this._initHumming();
   }
 
   setEnabled(on) {
     this.enabled = on;
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.2);
+    if (this._currentAudio) this._currentAudio.muted = !on;
+    if (!on && window.speechSynthesis) window.speechSynthesis.cancel();
   }
 
   _noise(sec, brown = false) {
@@ -334,5 +342,194 @@ export class Soundscape {
       c.connect(hp).connect(cg).connect(this.master);
       c.start(t + 0.5 + Math.random() * 1.4);
     }
+  }
+
+  /* ---- Warm human-like humming ("gun-guniye gaan") ---- */
+  _initHumming() {
+    const ctx = this.ctx;
+    this.humGain = ctx.createGain();
+    this.humGain.gain.value = 0;
+
+    // Two vocal formant filters for a realistic closed-mouth male "hmmm" tone
+    const f1 = ctx.createBiquadFilter();
+    f1.type = "bandpass";
+    f1.frequency.value = 340;
+    f1.Q.value = 3.2;
+
+    const f2 = ctx.createBiquadFilter();
+    f2.type = "bandpass";
+    f2.frequency.value = 920;
+    f2.Q.value = 4.0;
+
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = "lowpass";
+    warmth.frequency.value = 1350;
+
+    this.humInput = ctx.createGain();
+    this.humInput.gain.value = 1;
+    this.humInput.connect(f1).connect(warmth);
+    this.humInput.connect(f2).connect(warmth);
+    warmth.connect(this.humGain);
+    this.humGain.connect(this.master);
+    this.humGain.connect(this.reverb);
+
+    // Soulful Bengali Bhatiali / folk-inspired humming phrase (baritone male range)
+    const melody = [
+      [196.0, 0.75], [220.0, 0.55], [246.94, 0.9], [220.0, 0.5],
+      [196.0, 0.85], [164.81, 1.1], [0, 0.55],
+      [196.0, 0.6], [246.94, 0.75], [293.66, 0.95], [261.63, 0.65],
+      [246.94, 0.85], [220.0, 1.15], [0, 0.75],
+    ];
+
+    const stepHum = () => {
+      if (!this.ctx) return;
+      const [freq, dur] = melody[this._humIdx++ % melody.length];
+      if (this.hummingWanted && !this.speaking && this.enabled && freq > 0) {
+        const t = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        osc1.type = "sawtooth";
+        osc2.type = "triangle";
+        osc1.frequency.setValueAtTime(freq * 0.985, t);
+        osc1.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
+        osc2.frequency.setValueAtTime(freq * 0.985, t);
+        osc2.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
+
+        // natural vocal vibrato
+        const vib = ctx.createOscillator();
+        vib.frequency.value = 5.2;
+        const vibG = ctx.createGain();
+        vibG.gain.value = 2.6;
+        vib.connect(vibG).connect(osc1.frequency);
+        vib.connect(vibG).connect(osc2.frequency);
+
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(0.22, t + 0.14);
+        env.gain.setValueAtTime(0.18, t + dur * 0.7);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
+
+        osc1.connect(env);
+        osc2.connect(env);
+        env.connect(this.humInput);
+
+        osc1.start(t);
+        osc2.start(t);
+        vib.start(t);
+        osc1.stop(t + dur + 0.12);
+        osc2.stop(t + dur + 0.12);
+        vib.stop(t + dur + 0.12);
+      }
+      this._humTimer = setTimeout(stepHum, dur * 1000);
+    };
+    stepHum();
+  }
+
+  setHumming(on) {
+    this.hummingWanted = on;
+    if (this.ctx && this.humGain) {
+      const target = on && !this.speaking ? 0.55 : 0;
+      this.humGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
+    }
+  }
+
+  /* ---- Realistic Bengali human voice via /api/tts (PradeepNeural) + fallback ---- */
+  async speakBangla(text, { onStart, onEnd } = {}) {
+    if (!text) return;
+    if (this._currentAudio) {
+      this._currentAudio.pause();
+      this._currentAudio = null;
+    }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+
+    this.speaking = true;
+    if (this.ctx && this.humGain) this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+    onStart && onStart();
+
+    const finish = () => {
+      this.speaking = false;
+      if (this.ctx && this.humGain && this.hummingWanted) {
+        this.humGain.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.45);
+      }
+      onEnd && onEnd();
+    };
+
+    if (!this.enabled) {
+      finish();
+      return;
+    }
+
+    try {
+      let url = this._ttsCache.get(text);
+      if (!url) {
+        const ctrl = new AbortController();
+        const to = setTimeout(() => ctrl.abort(), 5000);
+        const res = await fetch(`/api/tts?text=${encodeURIComponent(text)}`, { signal: ctrl.signal });
+        clearTimeout(to);
+        if (!res.ok) throw new Error("tts unavailable");
+        const blob = await res.blob();
+        url = URL.createObjectURL(blob);
+        this._ttsCache.set(text, url);
+      }
+      const audio = new Audio(url);
+      audio.volume = 0.95;
+      audio.muted = !this.enabled;
+      this._currentAudio = audio;
+      audio.onended = finish;
+      audio.onerror = finish;
+      await audio.play();
+    } catch (_) {
+      // Fallback to browser SpeechSynthesis in Bengali
+      if (window.speechSynthesis) {
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = "bn-BD";
+        utt.rate = 0.96;
+        utt.pitch = 0.95;
+        const voices = window.speechSynthesis.getVoices();
+        const bn = voices.find((v) => /bn[-_]?BD/i.test(v.lang)) || voices.find((v) => /^bn/i.test(v.lang));
+        if (bn) utt.voice = bn;
+        utt.onend = finish;
+        utt.onerror = finish;
+        window.speechSynthesis.speak(utt);
+      } else {
+        finish();
+      }
+    }
+  }
+
+  /* ---- Fire Falcon cry ---- */
+  falconCry() {
+    if (!this.ctx || !this.enabled) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(2450, t);
+    o.frequency.exponentialRampToValueAtTime(3100, t + 0.14);
+    o.frequency.exponentialRampToValueAtTime(1450, t + 0.9);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 2300;
+    bp.Q.value = 2.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+    o.connect(bp).connect(g);
+    g.connect(this.master);
+    g.connect(this.reverb);
+    o.start(t);
+    o.stop(t + 1.0);
+  }
+
+  /* ---- Mythical Unicorn shimmer ---- */
+  unicornShimmer() {
+    if (!this.ctx || !this.enabled) return;
+    this._tone([523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0], {
+      type: "sine",
+      gain: 0.07,
+      dur: 1.4,
+      delayStep: 0.065,
+    });
   }
 }
